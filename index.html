@@ -1,0 +1,934 @@
+<!-- DigitalNetCare@copyright -->
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <!-- ===== BLOK: DNC_HEAD_META ===== -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#1B365D">
+  <meta name="description" content="RKA-SIPD Automation Studio — Parser Excel RKA & Generator Script Input Otomatis SIPD RI (Murni & Perubahan).">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="RKA-SIPD Studio">
+  <title>RKA-SIPD Automation Studio | DigitalNetCare</title>
+
+  <!-- Ikon PWA Inline SVG (Ramah Subpath GitHub Pages) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231B365D'/%3E%3Crect x='12' y='14' width='40' height='36' rx='6' fill='%232563EB'/%3E%3Cpath d='M20 26h24M20 34h16M20 42h12' stroke='%23FFFFFF' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='44' cy='40' r='5' fill='%2316A34A'/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%231B365D'/%3E%3Crect x='36' y='42' width='120' height='108' rx='18' fill='%232563EB'/%3E%3Cpath d='M60 78h72M60 102h48M60 126h36' stroke='%23FFFFFF' stroke-width='12' stroke-linecap='round'/%3E%3Ccircle cx='132' cy='120' r='15' fill='%2316A34A'/%3E%3C/svg%3E">
+  <link rel="manifest" id="dncManifestLink" href="">
+
+  <!-- Font Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Stylesheet Utama (Path Relatif Ramah GitHub Pages) -->
+  <link rel="stylesheet" href="./style.css">
+
+  <!-- Pustaka CDN Zero-Build: SheetJS (Parser Excel) & Chart.js (Grafik) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- ===== BLOK: DNC_HALAMAN_LOGIN ===== -->
+  <section id="dncHalamanLogin" class="dnc-halaman-login" aria-label="Halaman Masuk">
+    <div class="dnc-login-brand">
+      <div class="dnc-brand-badge">
+        <svg class="dnc-ikon dnc-ikon-sm" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+          <path d="M2 17l10 5 10-5"></path>
+          <path d="M2 12l10 5 10-5"></path>
+        </svg>
+        <span>RKA-SIPD Automation Studio</span>
+      </div>
+
+      <div>
+        <h1>Otomasi Parsing Excel RKA &amp; Generator Script SIPD RI</h1>
+        <p style="margin-top: 10px;">
+          Ubah kertas kerja RKA Excel (termasuk format Dana Keistimewaan &amp; SKPD) menjadi rincian tervalidasi dan script auto-entry SIPD RI secara cepat, rapi, dan bebas salah ketik.
+        </p>
+      </div>
+
+      <div class="dnc-daftar-keunggulan">
+        <div class="dnc-poin-keunggulan">
+          <span class="dnc-poin-ikon" aria-hidden="true">
+            <svg class="dnc-ikon dnc-ikon-sm" viewBox="0 0 24 24">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="8" y1="13" x2="16" y2="13"></line>
+              <line x1="8" y1="17" x2="16" y2="17"></line>
+            </svg>
+          </span>
+          <div>
+            <strong>Smart Excel Parser Multi-Sheet</strong>
+            <span>Otomatis membaca kode rekening, kelompok <code>[...]</code>, spesifikasi, volume, harga, serta mengabaikan baris tersembunyi.</span>
+          </div>
+        </div>
+
+        <div class="dnc-poin-keunggulan">
+          <span class="dnc-poin-ikon" aria-hidden="true">
+            <svg class="dnc-ikon dnc-ikon-sm" viewBox="0 0 24 24">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+          </span>
+          <div>
+            <strong>Deteksi Anomali &amp; Verifikasi Pagu</strong>
+            <span>Validasi selisih perkalian volume &times; harga, PPN, satuan kosong, hingga kesesuaian total pagu sub kegiatan.</span>
+          </div>
+        </div>
+
+        <div class="dnc-poin-keunggulan">
+          <span class="dnc-poin-ikon" aria-hidden="true">
+            <svg class="dnc-ikon dnc-ikon-sm" viewBox="0 0 24 24">
+              <polyline points="16 18 22 12 16 6"></polyline>
+              <polyline points="8 6 2 12 8 18"></polyline>
+            </svg>
+          </span>
+          <div>
+            <strong>Generator Script Murni &amp; Perubahan</strong>
+            <span>Mendukung mode Input Baru (RKA Murni) dan Input Perubahan (RKA-P) dengan filter kelompok kegiatan pilihan.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dnc-login-kanan">
+      <div class="dnc-kartu-login">
+        <div class="dnc-kartu-login-head">
+          <h2>Masuk ke Workspace</h2>
+          <p>Gunakan akun terdaftar untuk mengakses dokumen RKA dan generator SIPD.</p>
+        </div>
+
+        <form id="dncFormLogin" novalidate>
+          <div class="dnc-grup-form">
+            <label for="dncLoginEmail">Email Pengguna</label>
+            <input type="email" id="dncLoginEmail" class="dnc-input" placeholder="nama@instansi.go.id" autocomplete="username" required>
+          </div>
+
+          <div class="dnc-grup-form">
+            <label for="dncLoginPassword">Kata Sandi</label>
+            <div class="dnc-wadah-input-password">
+              <input type="password" id="dncLoginPassword" class="dnc-input" placeholder="Masukkan kata sandi" autocomplete="current-password" required>
+              <button type="button" id="dncBtnIntipPassword" class="dnc-tombol-intip" aria-label="Tampilkan atau sembunyikan kata sandi">
+                <svg class="dnc-ikon dnc-ikon-sm" viewBox="0 0 24 24">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="dncBtnMasuk" class="dnc-tombol dnc-tombol-utama dnc-tombol-penuh" style="margin-top: 6px;">
+            Masuk Aplikasi
+          </button>
+        </form>
+
+        <!-- Kotak Demo Dinamis: hanya dimunculkan oleh app.js saat IS_PREVIEW === true -->
+        <div id="dncPreviewLoginBox" class="dnc-preview-login-box dnc-disembunyikan">
+          <strong>Mode Simulasi Preview Aktif (Lokal)</strong><br>
+          Pilih akses cepat untuk mencoba seluruh fitur aplikasi:
+          <div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap;">
+            <button type="button" id="dncBtnIsiAdminDemo" class="dnc-tombol dnc-tombol-sekunder dnc-tombol-kecil">Isi Akun Admin</button>
+            <button type="button" id="dncBtnIsiOperatorDemo" class="dnc-tombol dnc-tombol-sekunder dnc-tombol-kecil">Isi Akun Operator</button>
+          </div>
+        </div>
+      </div>
+
+      <footer class="dnc-footer">DigitalNetCare@copyright</footer>
+    </div>
+  </section>
+
+  <!-- ===== BLOK: DNC_KERANGKA_APLIKASI ===== -->
+  <div id="dncAplikasi" class="dnc-aplikasi dnc-disembunyikan">
+    <!-- Bilah Atas Mobile -->
+    <header class="dnc-bilah-atas-hp">
+      <div class="dnc-hp-brand">RKA-SIPD Studio</div>
+      <div class="dnc-hp-kanan">
+        <span id="dncHpUser" class="dnc-hp-user">Operator</span>
+        <button type="button" id="dncBtnKeluarHp" class="dnc-hp-keluar">Keluar</button>
+      </div>
+    </header>
+
+    <!-- Sidebar Desktop -->
+    <aside class="dnc-sidebar" aria-label="Navigasi Utama">
+      <div class="dnc-sidebar-header">
+        <div class="dnc-sidebar-brand">
+          <div class="dnc-logo-kotak" aria-hidden="true">
+            <svg class="dnc-ikon" viewBox="0 0 24 24">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <path d="M9 15l2 2 4-4"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="dnc-sidebar-title">RKA-SIPD Studio</div>
+            <div class="dnc-sidebar-sub">Otomasi Input Anggaran</div>
+          </div>
+        </div>
+      </div>
+
+      <nav id="dncSidebarNav" class="dnc-sidebar-nav">
+        <button type="button" class="dnc-nav-item aktif" data-halaman="dashboard">
+          <svg class="dnc-ikon" viewBox="0 0 24 24">
+            <rect x="3" y="3" width="7" height="9" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="5" rx="1"></rect>
+            <rect x="14" y="12" width="7" height="9" rx="1"></rect>
+            <rect x="3" y="16" width="7" height="5" rx="1"></rect>
+          </svg>
+          <span>Dasbor Ringkasan</span>
+        </button>
+
+        <button type="button" class="dnc-nav-item" data-halaman="import">
+          <svg class="dnc-ikon" viewBox="0 0 24 24">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span>Import Excel RKA</span>
+        </button>
+
+        <button type="button" class="dnc-nav-item" data-halaman="rincian">
+          <svg class="dnc-ikon" viewBox="0 0 24 24">
+            <line x1="8" y1="6" x2="21" y2="6"></line>
+            <line x1="8" y1="12" x2="21" y2="12"></line>
+            <line x1="8" y1="18" x2="21" y2="18"></line>
+            <line x1="3" y1="6" x2="3.01" y2="6"></line>
+            <line x1="3" y1="12" x2="3.01" y2="12"></line>
+            <line x1="3" y1="18" x2="3.01" y2="18"></line>
+          </svg>
+          <span>Rincian &amp; Verifikasi</span>
+        </button>
+
+        <button type="button" class="dnc-nav-item" data-halaman="generator">
+          <svg class="dnc-ikon" viewBox="0 0 24 24">
+            <polyline points="16 18 22 12 16 6"></polyline>
+            <polyline points="8 6 2 12 8 18"></polyline>
+          </svg>
+          <span>Generator SIPD</span>
+        </button>
+
+        <button type="button" class="dnc-nav-item" data-halaman="riwayat">
+          <svg class="dnc-ikon" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+          <span>Riwayat &amp; Pengaturan</span>
+        </button>
+      </nav>
+
+      <div class="dnc-sidebar-footer">
+        <div class="dnc-info-pengguna">
+          <div id="dncAvatarUser" class="dnc-avatar">OP</div>
+          <div style="min-width: 0;">
+            <div id="dncSidebarNama" class="dnc-info-nama">Operator RKA</div>
+            <div id="dncSidebarRole" class="dnc-info-role">Operator</div>
+          </div>
+        </div>
+        <button type="button" id="dncBtnKeluar" class="dnc-tombol-keluar">
+          <svg class="dnc-ikon dnc-ikon-sm" viewBox="0 0 24 24">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          <span>Keluar</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Area Konten Utama -->
+    <div class="dnc-area-konten">
+      <main class="dnc-konten-inner">
+        <!-- Banner Preview Dinamis (hanya muncul saat IS_PREVIEW === true) -->
+        <div id="dncBannerPreview" class="dnc-banner-preview dnc-disembunyikan">
+          <span><strong>Mode Preview Lokal:</strong> Data disimpan di memori browser (tanpa menulis ke Firebase). Ubah <code>IS_PREVIEW = false</code> di <code>app.js</code> saat deploy produksi.</span>
+          <span class="dnc-badge dnc-badge-info">SIMULASI</span>
+        </div>
+
+        <!-- ===== BLOK: DNC_VIEW_DASHBOARD ===== -->
+        <section id="view-dashboard" class="dnc-halaman-view">
+          <div class="dnc-seksi-header">
+            <div>
+              <h1 class="dnc-judul-halaman">Dasbor Kesiapan RKA-SIPD</h1>
+              <p class="dnc-subjudul-halaman">Ringkasan pagu, validitas rincian belanja, dan status siap input ke SIPD RI.</p>
+            </div>
+            <div class="dnc-aksi-grup">
+              <select id="dncSelectDokumenAktif" class="dnc-select dnc-select-filter" aria-label="Pilih Dokumen RKA Aktif">
+                <option value="">Memuat dokumen...</option>
+              </select>
+              <button type="button" id="dncBtnKeImport" class="dnc-tombol dnc-tombol-sekunder">Import RKA Baru</button>
+              <button type="button" id="dncBtnKeGenerator" class="dnc-tombol dnc-tombol-utama">Buka Generator SIPD</button>
+            </div>
+          </div>
+
+          <!-- 5 Kartu KPI -->
+          <div class="dnc-grid-kpi">
+            <div class="dnc-kartu-kpi">
+              <div class="dnc-kpi-label">Dokumen RKA</div>
+              <div id="kpiTotalDokumen" class="dnc-kpi-nilai">0</div>
+              <div class="dnc-kpi-ket">Tersimpan di workspace</div>
+            </div>
+
+            <div class="dnc-kartu-kpi">
+              <div class="dnc-kpi-label">Total Item Aktif</div>
+              <div id="kpiTotalItem" class="dnc-kpi-nilai">0</div>
+              <div class="dnc-kpi-ket">Rincian pada dokumen aktif</div>
+            </div>
+
+            <div class="dnc-kartu-kpi">
+              <div class="dnc-kpi-label">Total Pagu Rincian</div>
+              <div id="kpiTotalPagu" class="dnc-kpi-nilai dnc-nominal">Rp 0</div>
+              <div class="dnc-kpi-ket">Akumulasi volume &times; harga</div>
+            </div>
+
+            <div class="dnc-kartu-kpi">
+              <div class="dnc-kpi-label">Item Siap SIPD</div>
+              <div id="kpiItemSiap" class="dnc-kpi-nilai">0</div>
+              <div class="dnc-kpi-ket">Lolos seluruh validasi</div>
+            </div>
+
+            <div class="dnc-kartu-kpi dnc-kartu-kpi-peringatan">
+              <div class="dnc-kpi-label">Perlu Verifikasi</div>
+              <div id="kpiItemAnomali" class="dnc-kpi-nilai">0</div>
+              <div class="dnc-kpi-ket">Anomali / selisih hitung</div>
+            </div>
+          </div>
+
+          <!-- Progress Bar Kesiapan -->
+          <div class="dnc-progres-box">
+            <div class="dnc-progres-info">
+              <span id="dncProgresLabel">Kesiapan Data Menuju Input SIPD RI</span>
+              <span id="dncProgresPersen">0%</span>
+            </div>
+            <div class="dnc-progres-track">
+              <div id="dncProgresFill" class="dnc-progres-fill"></div>
+            </div>
+          </div>
+
+          <!-- Grafik & Informasi Dokumen Aktif -->
+          <div class="dnc-grid-2">
+            <div class="dnc-kartu">
+              <div class="dnc-kartu-header">
+                <div>
+                  <h2 class="dnc-kartu-judul">Distribusi Pagu Anggaran</h2>
+                  <div class="dnc-kartu-sub">Visualisasi proporsi anggaran berdasarkan pengelompokan aktif</div>
+                </div>
+                <select id="dncFilterGrafik" class="dnc-select dnc-select-filter" style="height: 34px;" aria-label="Mode Grafik">
+                  <option value="kelompok">Per Kelompok Kegiatan</option>
+                  <option value="rekening">Per Kode Rekening</option>
+                </select>
+              </div>
+              <div class="dnc-wadah-grafik">
+                <canvas id="dncGrafikPagu"></canvas>
+              </div>
+            </div>
+
+            <div class="dnc-kartu">
+              <div class="dnc-kartu-header">
+                <div>
+                  <h2 class="dnc-kartu-judul">Metadata Dokumen Aktif</h2>
+                  <div class="dnc-kartu-sub">Identitas program, sub kegiatan &amp; sumber dana</div>
+                </div>
+              </div>
+              <div id="dncInfoDokumenAktif" style="display: flex; flex-direction: column; gap: 10px;">
+                <div class="dnc-kotak-status">Belum ada dokumen RKA yang dipilih.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ringkasan Kelompok Kegiatan -->
+          <div class="dnc-kartu">
+            <div class="dnc-kartu-header">
+              <div>
+                <h2 class="dnc-kartu-judul">Rekapitulasi Per Kelompok / Sub-Keluaran</h2>
+                <div class="dnc-kartu-sub">Cocokkan subtotal tiap kelompok kegiatan dengan lembar kontrol Excel RKA Anda</div>
+              </div>
+            </div>
+            <div class="dnc-pembungkus-tabel">
+              <table class="dnc-tabel">
+                <thead>
+                  <tr>
+                    <th>Kelompok Kegiatan</th>
+                    <th>Jumlah Item</th>
+                    <th>Siap SIPD</th>
+                    <th>Anomali</th>
+                    <th>Subtotal Pagu (Rp)</th>
+                  </tr>
+                </thead>
+                <tbody id="dncTbodyRingkasanKelompok">
+                  <tr>
+                    <td colspan="5" class="dnc-tabel-kosong">Belum ada data rincian pada dokumen aktif.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== BLOK: DNC_VIEW_IMPORT ===== -->
+        <section id="view-import" class="dnc-halaman-view dnc-disembunyikan">
+          <div class="dnc-seksi-header">
+            <div>
+              <h1 class="dnc-judul-halaman">Import &amp; Parsing Excel RKA</h1>
+              <p class="dnc-subjudul-halaman">Unggah file Excel RKA (<code>.xlsx</code> / <code>.xls</code>) untuk diekstrak otomatis menjadi rincian siap SIPD.</p>
+            </div>
+            <div class="dnc-aksi-grup">
+              <button type="button" id="dncBtnMuatSampleRka" class="dnc-tombol dnc-tombol-sekunder">Muat Sampel RKA Menoreh 2027</button>
+            </div>
+          </div>
+
+          <div class="dnc-kartu" style="margin-bottom: 16px;">
+            <div class="dnc-kartu-header">
+              <div>
+                <h2 class="dnc-kartu-judul">1. Unggah File Kertas Kerja Excel RKA</h2>
+                <div class="dnc-kartu-sub">Mendukung format RKA SKPD / Dana Keistimewaan (sheet Entry SIPD, Pasca Desk, dll.)</div>
+              </div>
+            </div>
+
+            <div id="dncDropzone" class="dnc-dropzone" role="button" tabindex="0" aria-label="Klik atau seret file Excel RKA ke sini">
+              <div class="dnc-dropzone-ikon" aria-hidden="true">
+                <svg class="dnc-ikon" viewBox="0 0 24 24">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+              </div>
+              <div class="dnc-dropzone-judul">Seret &amp; Lepaskan File Excel RKA di Sini</div>
+              <div class="dnc-dropzone-sub">atau klik untuk memilih file <strong>.xlsx / .xls</strong> dari perangkat Anda</div>
+              <input type="file" id="dncInputFileExcel" accept=".xlsx,.xls" class="dnc-sr-only">
+            </div>
+
+            <div id="dncInfoFileDipilih" class="dnc-kotak-status dnc-disembunyikan" style="margin-top: 12px;"></div>
+
+            <!-- Form Metadata & Pilihan Sheet setelah file dibaca -->
+            <div id="dncFormMetaImport" class="dnc-disembunyikan" style="margin-top: 16px;">
+              <div class="dnc-grid-form-3">
+                <div class="dnc-grup-form">
+                  <label for="dncSelectSheet">Pilih Sheet Sumber RKA</label>
+                  <select id="dncSelectSheet" class="dnc-select"></select>
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="dncInputNamaDokumen">Nama Dokumen / Label Workspace</label>
+                  <input type="text" id="dncInputNamaDokumen" class="dnc-input" placeholder="Contoh: RKA DAIS Tata Ruang 2027">
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="dncInputTahunAnggaran">Tahun Anggaran</label>
+                  <input type="number" id="dncInputTahunAnggaran" class="dnc-input" value="2027" min="2020" max="2035">
+                </div>
+              </div>
+
+              <div class="dnc-grid-form-3">
+                <div class="dnc-grup-form">
+                  <label for="dncInputOpd">SKPD / Organisasi</label>
+                  <input type="text" id="dncInputOpd" class="dnc-input" placeholder="2.04.01.00. - DINAS PARIWISATA">
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="dncInputSubKegiatan">Sub Kegiatan</label>
+                  <input type="text" id="dncInputSubKegiatan" class="dnc-input" placeholder="1.03.13.5.02.04 Pemanfaatan Ruang...">
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="dncInputSumberDana">Sumber Pendanaan</label>
+                  <input type="text" id="dncInputSumberDana" class="dnc-input" placeholder="DANA KEISTIMEWAAN DIY">
+                </div>
+              </div>
+
+              <div class="dnc-opsi-box" style="margin-bottom: 14px;">
+                <label class="dnc-cek-baris">
+                  <input type="checkbox" id="dncCekAbaikanHidden" checked>
+                  <span>Abaikan baris tersembunyi (hidden rows) &amp; baris bervolume/nilai nol secara otomatis</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Preview Hasil Parsing -->
+            <div id="dncPreviewImportBox" class="dnc-disembunyikan" style="margin-top: 14px;">
+              <div id="dncImportStatGrid" class="dnc-kotak-status dnc-kotak-status-ok" style="margin-bottom: 12px;"></div>
+
+              <div class="dnc-pembungkus-tabel" style="max-height: 300px; overflow-y: auto; margin-bottom: 14px;">
+                <table class="dnc-tabel">
+                  <thead>
+                    <tr>
+                      <th>No</th>
+                      <th>Kode Rekening</th>
+                      <th>Kelompok &amp; Uraian</th>
+                      <th>Vol &amp; Satuan</th>
+                      <th>Harga Satuan</th>
+                      <th>Jumlah (Rp)</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dncTbodyPreviewImport"></tbody>
+                </table>
+              </div>
+
+              <div class="dnc-aksi-grup" style="justify-content: flex-end;">
+                <button type="button" id="dncBtnBatalImport" class="dnc-tombol dnc-tombol-sekunder">Batal</button>
+                <button type="button" id="dncBtnSimpanImport" class="dnc-tombol dnc-tombol-sukses">Simpan Dokumen &amp; Aktifkan</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Daftar Dokumen RKA Tersimpan -->
+          <div class="dnc-kartu">
+            <div class="dnc-kartu-header">
+              <div>
+                <h2 class="dnc-kartu-judul">2. Daftar Dokumen RKA Tersimpan</h2>
+                <div class="dnc-kartu-sub">Pilih dokumen untuk dijadikan workspace aktif pada verifikasi dan generator SIPD</div>
+              </div>
+            </div>
+
+            <div class="dnc-pembungkus-tabel">
+              <table class="dnc-tabel">
+                <thead>
+                  <tr>
+                    <th>Nama Dokumen &amp; Sheet</th>
+                    <th>TA / Sumber Dana</th>
+                    <th>Jumlah Item</th>
+                    <th>Total Pagu</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="dncTbodyDokumen">
+                  <tr>
+                    <td colspan="6" class="dnc-tabel-kosong">Belum ada dokumen RKA tersimpan.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== BLOK: DNC_VIEW_RINCIAN ===== -->
+        <section id="view-rincian" class="dnc-halaman-view dnc-disembunyikan">
+          <div class="dnc-seksi-header">
+            <div>
+              <h1 class="dnc-judul-halaman">Rincian Belanja &amp; Verifikasi Data</h1>
+              <p class="dnc-subjudul-halaman">Periksa, perbaiki anomali, atau tambah rincian belanja sebelum membuat script SIPD.</p>
+            </div>
+            <div class="dnc-aksi-grup">
+              <button type="button" id="dncBtnAutoRapikan" class="dnc-tombol dnc-tombol-sekunder">Hitung Ulang Otomatis</button>
+              <button type="button" id="dncBtnExportExcel" class="dnc-tombol dnc-tombol-sekunder">Unduh Excel Bersih</button>
+              <button type="button" id="dncBtnTambahItem" class="dnc-tombol dnc-tombol-utama">+ Tambah Item</button>
+            </div>
+          </div>
+
+          <!-- Tab Filter Status -->
+          <div id="dncTabRincian" class="dnc-tab-bar" role="tablist">
+            <button type="button" class="dnc-tab-btn aktif" data-tab="semua" role="tab">Semua Item</button>
+            <button type="button" class="dnc-tab-btn" data-tab="siap" role="tab">Siap SIPD</button>
+            <button type="button" class="dnc-tab-btn" data-tab="anomali" role="tab">Anomali / Cek</button>
+            <button type="button" class="dnc-tab-btn" data-tab="rekening" role="tab">Ringkasan Rekening</button>
+          </div>
+
+          <div class="dnc-kartu">
+            <!-- Toolbar Pencarian & Filter -->
+            <div class="dnc-toolbar">
+              <div class="dnc-filter-grup">
+                <input type="search" id="dncCariRincian" class="dnc-input dnc-input-cari" placeholder="Cari uraian, spesifikasi, kode rekening...">
+                <select id="dncFilterKelompok" class="dnc-select dnc-select-filter" aria-label="Filter Kelompok Kegiatan">
+                  <option value="">Semua Kelompok Kegiatan</option>
+                </select>
+                <select id="dncFilterRekening" class="dnc-select dnc-select-filter" aria-label="Filter Kode Rekening">
+                  <option value="">Semua Kode Rekening</option>
+                </select>
+              </div>
+              <div id="dncInfoJumlahRincian" class="dnc-kartu-sub" style="font-weight: 600;">Menampilkan 0 item</div>
+            </div>
+
+            <!-- Tabel Utama Rincian -->
+            <div id="dncWadahTabelRincian" class="dnc-pembungkus-tabel">
+              <table class="dnc-tabel">
+                <thead>
+                  <tr>
+                    <th>Kode Rekening</th>
+                    <th>Uraian, Kelompok &amp; Spesifikasi</th>
+                    <th>Koefisien / Vol</th>
+                    <th>Harga &amp; PPN</th>
+                    <th>Jumlah (Rp)</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="dncTbodyRincian">
+                  <tr>
+                    <td colspan="7" class="dnc-tabel-kosong">Belum ada rincian belanja pada dokumen aktif.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Tabel Ringkasan Per Kode Rekening -->
+            <div id="dncWadahTabelRekening" class="dnc-pembungkus-tabel dnc-disembunyikan">
+              <table class="dnc-tabel">
+                <thead>
+                  <tr>
+                    <th>Kode Rekening</th>
+                    <th>Nama Rekening Belanja</th>
+                    <th>Jumlah Item</th>
+                    <th>Total Pagu Rekening (Rp)</th>
+                  </tr>
+                </thead>
+                <tbody id="dncTbodyRekening">
+                  <tr>
+                    <td colspan="4" class="dnc-tabel-kosong">Belum ada ringkasan rekening.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== BLOK: DNC_VIEW_GENERATOR ===== -->
+        <section id="view-generator" class="dnc-halaman-view dnc-disembunyikan">
+          <div class="dnc-seksi-header">
+            <div>
+              <h1 class="dnc-judul-halaman">Generator Script Otomasi SIPD RI</h1>
+              <p class="dnc-subjudul-halaman">Susun script JavaScript siap tempel di Console browser SIPD RI atau ekspor payload JSON terstruktur.</p>
+            </div>
+          </div>
+
+          <div class="dnc-grid-generator">
+            <!-- Panel Kiri: Konfigurasi -->
+            <div class="dnc-kartu" style="display: flex; flex-direction: column; gap: 14px;">
+              <div>
+                <h2 class="dnc-kartu-judul">1. Metode Entry SIPD RI</h2>
+                <div class="dnc-kartu-sub" style="margin-bottom: 10px;">Pilih mekanisme pengisian sesuai tahapan penyusunan anggaran</div>
+                <div class="dnc-mode-grid">
+                  <label id="dncCardModeBaru" class="dnc-mode-kartu aktif">
+                    <input type="radio" name="dncModeSipd" value="baru" checked>
+                    <div>
+                      <strong>Input Baru (RKA Murni)</strong>
+                      <span>Menambahkan seluruh rincian belanja baru ke form SIPD secara berurutan.</span>
+                    </div>
+                  </label>
+
+                  <label id="dncCardModePerubahan" class="dnc-mode-kartu">
+                    <input type="radio" name="dncModeSipd" value="perubahan">
+                    <div>
+                      <strong>Input Perubahan (RKA-P)</strong>
+                      <span>Mencocokkan uraian/rekening eksisting untuk pembaruan volume/harga atau penambahan baru.</span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <h2 class="dnc-kartu-judul" style="margin-bottom: 10px;">2. Parameter Eksekusi Script</h2>
+                <div class="dnc-grid-form-2">
+                  <div class="dnc-grup-form">
+                    <label for="dncGenDelay">Jeda Antar Aksi (ms)</label>
+                    <input type="number" id="dncGenDelay" class="dnc-input" value="1200" min="300" max="10000" step="100">
+                  </div>
+                  <div class="dnc-grup-form">
+                    <label for="dncGenModePpn">Perlakuan PPN</label>
+                    <select id="dncGenModePpn" class="dnc-select">
+                      <option value="excel">Sesuai Data RKA (Default 0%)</option>
+                      <option value="0">Paksa Tanpa PPN (0%)</option>
+                      <option value="11">Terapkan PPN 11%</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="dnc-grid-form-2">
+                  <div class="dnc-grup-form">
+                    <label for="dncGenFormatOutput">Format Output</label>
+                    <select id="dncGenFormatOutput" class="dnc-select">
+                      <option value="js_console">Script Console SIPD RI (.js)</option>
+                      <option value="json_payload">Payload Data Terstruktur (.json)</option>
+                    </select>
+                  </div>
+                  <div class="dnc-grup-form">
+                    <label for="dncGenTargetUrl">Domain Target SIPD</label>
+                    <input type="text" id="dncGenTargetUrl" class="dnc-input" value="sipd-ri.kemendagri.go.id">
+                  </div>
+                </div>
+
+                <div class="dnc-opsi-box">
+                  <label class="dnc-cek-baris">
+                    <input type="checkbox" id="dncOptSkipAnomali" checked>
+                    <span>Lewati item berstatus Anomali atau nilai Rp 0 secara otomatis</span>
+                  </label>
+                  <label class="dnc-cek-baris">
+                    <input type="checkbox" id="dncOptAutoScroll" checked>
+                    <span>Aktifkan auto-scroll &amp; sorotan elemen aktif di layar SIPD</span>
+                  </label>
+                  <label class="dnc-cek-baris">
+                    <input type="checkbox" id="dncOptStopOnError" checked>
+                    <span>Jeda otomatis jika elemen form SIPD tidak ditemukan</span>
+                  </label>
+                  <label class="dnc-cek-baris">
+                    <input type="checkbox" id="dncOptLogConsole" checked>
+                    <span>Cetak laporan progres per baris di Console browser</span>
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <div class="dnc-kartu-header" style="margin-bottom: 8px;">
+                  <div>
+                    <h2 class="dnc-kartu-judul">3. Pilih Kelompok Kegiatan</h2>
+                    <div class="dnc-kartu-sub">Centang sub-keluaran yang ingin di-generate</div>
+                  </div>
+                  <div class="dnc-aksi-grup">
+                    <button type="button" id="dncBtnPilihSemuaKeg" class="dnc-tombol dnc-tombol-sekunder dnc-tombol-kecil">Pilih Semua</button>
+                    <button type="button" id="dncBtnKosongkanKeg" class="dnc-tombol dnc-tombol-sekunder dnc-tombol-kecil">Kosongkan</button>
+                  </div>
+                </div>
+                <div id="dncChecklistKegiatan" class="dnc-checklist-kegiatan">
+                  <div class="dnc-kartu-sub" style="padding: 8px;">Belum ada kelompok kegiatan tersedia.</div>
+                </div>
+              </div>
+
+              <button type="button" id="dncBtnGenerateScript" class="dnc-tombol dnc-tombol-utama dnc-tombol-penuh">
+                Generate Script SIPD Sekarang
+              </button>
+            </div>
+
+            <!-- Panel Kanan: Status & Pratinjau Kode -->
+            <div class="dnc-kartu" style="display: flex; flex-direction: column; gap: 12px;">
+              <div class="dnc-kartu-header" style="margin-bottom: 0;">
+                <div>
+                  <h2 class="dnc-kartu-judul">Pratinjau Output Script</h2>
+                  <div class="dnc-kartu-sub">Salin langsung ke DevTools Console (F12) halaman Rincian Belanja SIPD RI</div>
+                </div>
+              </div>
+
+              <div id="dncStatusGenerator" class="dnc-kotak-status">
+                Klik <strong>Generate Script SIPD Sekarang</strong> untuk menyusun kode otomasi berdasarkan pilihan Anda.
+              </div>
+
+              <pre id="dncPreviewScript" class="dnc-kode-preview">// Script otomasi SIPD RI akan tampil di sini setelah proses generate...</pre>
+
+              <div class="dnc-aksi-grup">
+                <button type="button" id="dncBtnSalinScript" class="dnc-tombol dnc-tombol-utama" disabled>Salin Script</button>
+                <button type="button" id="dncBtnUnduhJs" class="dnc-tombol dnc-tombol-sukses" disabled>Unduh .js</button>
+                <button type="button" id="dncBtnUnduhJson" class="dnc-tombol dnc-tombol-sekunder" disabled>Unduh .json</button>
+                <button type="button" id="dncBtnSimpanRiwayat" class="dnc-tombol dnc-tombol-sekunder" disabled>Simpan ke Riwayat</button>
+              </div>
+
+              <div class="dnc-subkartu" style="font-size: 12px; color: var(--text-muted); line-height: 1.6;">
+                <strong style="color: var(--secondary); display: block; margin-bottom: 4px;">Panduan Singkat Eksekusi di SIPD RI:</strong>
+                1. Login ke portal SIPD RI dan buka halaman <strong>Rincian Belanja Sub Kegiatan</strong>.<br>
+                2. Tekan <code>F12</code> &rarr; buka tab <strong>Console</strong>.<br>
+                3. Tempel (Paste) script hasil generate, lalu tekan <strong>Enter</strong>.<br>
+                4. Pantau progres di Console. Ketik <code>window.__DNC_SIPD_STOP__ = true</code> kapan saja untuk menjeda.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== BLOK: DNC_VIEW_RIWAYAT ===== -->
+        <section id="view-riwayat" class="dnc-halaman-view dnc-disembunyikan">
+          <div class="dnc-seksi-header">
+            <div>
+              <h1 class="dnc-judul-halaman">Riwayat Generate &amp; Pengaturan</h1>
+              <p class="dnc-subjudul-halaman">Jejak audit pembuatan script SIPD, preferensi default, serta manajemen pengguna.</p>
+            </div>
+          </div>
+
+          <div id="dncTabRiwayat" class="dnc-tab-bar" role="tablist">
+            <button type="button" class="dnc-tab-btn aktif" data-tab="log" role="tab">Riwayat Generate</button>
+            <button type="button" class="dnc-tab-btn" data-tab="pengaturan" role="tab">Pengaturan Aplikasi</button>
+            <button type="button" id="dncTabBtnPengguna" class="dnc-tab-btn dnc-disembunyikan" data-tab="pengguna" role="tab">Kelola Pengguna</button>
+          </div>
+
+          <!-- Panel 1: Log Riwayat -->
+          <div id="dncPanelLog" class="dnc-kartu">
+            <div class="dnc-toolbar">
+              <div class="dnc-filter-grup">
+                <input type="search" id="dncCariRiwayat" class="dnc-input dnc-input-cari" placeholder="Cari nama dokumen, operator, metode...">
+              </div>
+            </div>
+
+            <div class="dnc-pembungkus-tabel">
+              <table class="dnc-tabel">
+                <thead>
+                  <tr>
+                    <th>Waktu Generate</th>
+                    <th>Dokumen RKA</th>
+                    <th>Metode SIPD</th>
+                    <th>Item &amp; Pagu</th>
+                    <th>Operator</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="dncTbodyRiwayat">
+                  <tr>
+                    <td colspan="6" class="dnc-tabel-kosong">Belum ada riwayat generate script.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Panel 2: Pengaturan -->
+          <div id="dncPanelPengaturan" class="dnc-kartu dnc-disembunyikan">
+            <div class="dnc-kartu-header">
+              <div>
+                <h2 class="dnc-kartu-judul">Preferensi Default Generator &amp; Instansi</h2>
+                <div class="dnc-kartu-sub">Pengaturan ini otomatis dipakai saat membuat dokumen atau script baru</div>
+              </div>
+            </div>
+
+            <form id="dncFormPengaturan" style="max-width: 680px;">
+              <div class="dnc-grid-form-2">
+                <div class="dnc-grup-form">
+                  <label for="dncSetNamaOpd">Nama Instansi / SKPD Default</label>
+                  <input type="text" id="dncSetNamaOpd" class="dnc-input" placeholder="2.04.01.00. - DINAS PARIWISATA">
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="dncSetDefaultDelay">Jeda Default Eksekusi (ms)</label>
+                  <input type="number" id="dncSetDefaultDelay" class="dnc-input" value="1200" min="300" max="10000" step="100">
+                </div>
+              </div>
+
+              <div class="dnc-grid-form-2">
+                <div class="dnc-grup-form">
+                  <label for="dncSetDefaultPpn">Mode PPN Default</label>
+                  <select id="dncSetDefaultPpn" class="dnc-select">
+                    <option value="excel">Sesuai Data RKA</option>
+                    <option value="0">Tanpa PPN (0%)</option>
+                    <option value="11">PPN 11%</option>
+                  </select>
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="dncSetPrefixKet">Label Keterangan Tambahan (Opsional)</label>
+                  <input type="text" id="dncSetPrefixKet" class="dnc-input" placeholder="Contoh: Jelajah Ruang Menoreh">
+                </div>
+              </div>
+
+              <div class="dnc-aksi-grup" style="margin-top: 8px;">
+                <button type="submit" id="dncBtnSimpanPengaturan" class="dnc-tombol dnc-tombol-utama">Simpan Pengaturan</button>
+                <button type="button" id="dncBtnInstallPwa" class="dnc-tombol dnc-tombol-sekunder dnc-disembunyikan">Pasang Aplikasi (PWA)</button>
+              </div>
+            </form>
+
+            <div id="dncInfoModeSistem" class="dnc-kotak-status" style="margin-top: 16px;"></div>
+          </div>
+
+          <!-- Panel 3: Kelola Pengguna (Khusus Admin) -->
+          <div id="dncPanelPengguna" class="dnc-kartu dnc-disembunyikan">
+            <div class="dnc-kartu-header">
+              <div>
+                <h2 class="dnc-kartu-judul">Manajemen Hak Akses Pengguna</h2>
+                <div class="dnc-kartu-sub">Kelola profil dan peran pengguna (Admin / Operator) yang tersimpan di koleksi pengguna</div>
+              </div>
+              <button type="button" id="dncBtnTambahPengguna" class="dnc-tombol dnc-tombol-utama">+ Tambah Profil Pengguna</button>
+            </div>
+
+            <div class="dnc-pembungkus-tabel">
+              <table class="dnc-tabel">
+                <thead>
+                  <tr>
+                    <th>Nama Lengkap</th>
+                    <th>Email</th>
+                    <th>Peran (Role)</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="dncTbodyPengguna">
+                  <tr>
+                    <td colspan="5" class="dnc-tabel-kosong">Memuat daftar pengguna...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Footer Hak Cipta DigitalNetCare -->
+      <footer class="dnc-footer">DigitalNetCare@copyright</footer>
+    </div>
+
+    <!-- Bottom Navigation Bar Mobile (5 Menu) -->
+    <nav id="dncTabbarHp" class="dnc-tabbar-hp" aria-label="Navigasi Mobile">
+      <button type="button" class="dnc-tabbar-item aktif" data-halaman="dashboard">
+        <svg class="dnc-ikon dnc-ikon-sm" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="7" height="9" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="5" rx="1"></rect>
+          <rect x="14" y="12" width="7" height="9" rx="1"></rect>
+          <rect x="3" y="16" width="7" height="5" rx="1"></rect>
+        </svg>
+        <span>Dasbor</span>
+      </button>
+
+      <button type="button" class="dnc-tabbar-item" data-halaman="import">
+        <svg class="dnc-ikon dnc-ikon-sm" viewBox="0 0 24 24">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="17 8 12 3 7 8"></polyline>
+          <line x1="12" y1="3" x2="12" y2="15"></line>
+        </svg>
+        <span>Import</span>
+      </button>
+
+      <button type="button" class="dnc-tabbar-item" data-halaman="rincian">
+        <svg class="dnc-ikon dnc-ikon-sm" viewBox="0 0 24 24">
+          <line x1="8" y1="6" x2="21" y2="6"></line>
+          <line x1="8" y1="12" x2="21" y2="12"></line>
+          <line x1="8" y1="18" x2="21" y2="18"></line>
+          <line x1="3" y1="6" x2="3.01" y2="6"></line>
+          <line x1="3" y1="12" x2="3.01" y2="12"></line>
+          <line x1="3" y1="18" x2="3.01" y2="18"></line>
+        </svg>
+        <span>Rincian</span>
+      </button>
+
+      <button type="button" class="dnc-tabbar-item" data-halaman="generator">
+        <svg class="dnc-ikon dnc-ikon-sm" viewBox="0 0 24 24">
+          <polyline points="16 18 22 12 16 6"></polyline>
+          <polyline points="8 6 2 12 8 18"></polyline>
+        </svg>
+        <span>SIPD</span>
+      </button>
+
+      <button type="button" class="dnc-tabbar-item" data-halaman="riwayat">
+        <svg class="dnc-ikon dnc-ikon-sm" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+        <span>Riwayat</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ===== BLOK: DNC_MODAL_DAN_TOAST ===== -->
+  <!-- Modal Dinamis Universal -->
+  <div id="dncModalOverlay" class="dnc-modal-overlay dnc-disembunyikan" role="dialog" aria-modal="true" aria-labelledby="dncModalJudul">
+    <div id="dncModalBox" class="dnc-modal">
+      <div class="dnc-modal-header">
+        <h3 id="dncModalJudul">Judul Modal</h3>
+        <button type="button" id="dncModalTutup" class="dnc-modal-tutup" aria-label="Tutup modal">&times;</button>
+      </div>
+      <div id="dncModalBody" class="dnc-modal-body"></div>
+      <div id="dncModalFooter" class="dnc-modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Ringkas -->
+  <div id="dncKonfirmasiOverlay" class="dnc-modal-overlay dnc-disembunyikan" role="alertdialog" aria-modal="true" aria-labelledby="dncKonfirmasiJudul">
+    <div class="dnc-modal dnc-modal-kecil">
+      <div class="dnc-modal-header">
+        <h3 id="dncKonfirmasiJudul">Konfirmasi Tindakan</h3>
+        <button type="button" id="dncKonfirmasiTutup" class="dnc-modal-tutup" aria-label="Tutup konfirmasi">&times;</button>
+      </div>
+      <div class="dnc-modal-body">
+        <p id="dncKonfirmasiPesan" style="font-size: 13px; color: var(--text-main); line-height: 1.6;"></p>
+      </div>
+      <div class="dnc-modal-footer">
+        <button type="button" id="dncKonfirmasiBatal" class="dnc-tombol dnc-tombol-sekunder">Batal</button>
+        <button type="button" id="dncKonfirmasiYa" class="dnc-tombol dnc-tombol-bahaya">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Wadah Toast Notifikasi -->
+  <div id="dncToastContainer" class="dnc-toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Script Utama Aplikasi (ES Module Firebase Modular SDK) -->
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
+<!-- ===== AKHIR BLOK: DNC_MODAL_DAN_TOAST ===== -->
