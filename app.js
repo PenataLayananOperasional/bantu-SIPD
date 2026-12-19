@@ -986,6 +986,13 @@ async function renderGrafikPagu(items) {
 // ===== AKHIR BLOK: DNC_M1_DASHBOARD =====
 
 // ===== BLOK: DNC_M2_IMPORT_EXCEL =====
+const DNC_ITEM_LIKE_RE = /^(cetak|penggandaan|jilid|kertas|stopmap|headphone|headset|speaker|sewa|honorarium|uang\s+(pembinaan|hadiah|saku|transport)|atraksi|mc\s|perancang\s+pentas|backdrop|spanduk|baliho|flyer|kaos|penjor|snack|makan|minum|tenaga\s+harian|dekorasi|properti|setting|bintang\s+tamu|seminar\s+kit|bahan\s+cetak)\b/i;
+
+function normNamaKelompokDnc(nama, fallback = "Umum") {
+  const bersih = String(nama || "").replace(/^\[|\]$/g, "").replace(/\s+/g, " ").trim();
+  return bersih || fallback;
+}
+
 function parseSheetRkaExcel(ws, namaFile, namaSheet, abaikanHidden = true) {
   const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true });
   const rowMeta = ws["!rows"] || [];
@@ -1008,54 +1015,72 @@ function parseSheetRkaExcel(ws, namaFile, namaSheet, abaikanHidden = true) {
   let headerRowIdx = -1;
   let colMap = { kode: 0, uraian1: 1, uraian2: 2, koef: 3, vol: 4, sat: 5, harga: 6, ppn: 7, jumlah: 8 };
 
-  // 1. Baca metadata header & deteksi baris kepala tabel
+  // 1. Baca metadata header & deteksi baris kepala tabel secara dinamis (tahan offset kolom kosong)
   for (let r = 0; r < Math.min(rows.length, 45); r++) {
     const row = rows[r] || [];
-    const c0 = String(row[0] || "").trim();
-    const c1 = String(row[1] || "").trim();
-    const c0Low = c0.toLowerCase();
 
-    if (/tahun anggaran/i.test(c1)) {
-      const m = c1.match(/20\d{2}/);
-      if (m) meta.tahunAnggaran = Number(m[0]);
-    }
-    if (c0Low.includes("bidang urusan") || c0Low === "organisasi") meta.opd = c1 || meta.opd;
-    if (c0Low === "program") meta.program = c1.replace(/\s+/g, " ").trim();
-    if (c0Low === "sub kegiatan") meta.subKegiatan = c1.replace(/\s+/g, " ").trim();
-    if (c0Low.includes("sumber pendanaan")) meta.sumberDana = c1;
-    if (c0Low === "lokasi") meta.lokasi = c1;
-    if (c0Low.includes("waktu pelaksanaan")) meta.waktuPelaksanaan = c1;
-    if (c0Low.includes("keluaran sub kegiatan")) meta.keluaran = c1;
-    if (c0Low.includes(`alokasi tahun ${meta.tahunAnggaran}`) || (c0Low.includes("alokasi tahun") && angkaAman(row[1]) > 0)) {
-      meta.paguTarget = angkaAman(row[1]);
+    for (let c = 0; c <= Math.min(3, row.length - 1); c++) {
+      const cellTxt = String(row[c] || "").trim();
+      const nextTxt = String(row[c + 1] || "").trim();
+      const low = cellTxt.toLowerCase();
+
+      if (/tahun anggaran/i.test(cellTxt)) {
+        const m = cellTxt.match(/20\d{2}/);
+        if (m) meta.tahunAnggaran = Number(m[0]);
+      }
+      if ((low.includes("bidang urusan") || low === "organisasi") && nextTxt) meta.opd = nextTxt;
+      if (low === "program" && nextTxt) meta.program = nextTxt.replace(/\s+/g, " ").trim();
+      if (low === "sub kegiatan" && nextTxt) meta.subKegiatan = nextTxt.replace(/\s+/g, " ").trim();
+      if (low.includes("sumber pendanaan") && nextTxt) meta.sumberDana = nextTxt;
+      if (low === "lokasi" && nextTxt) meta.lokasi = nextTxt;
+      if (low.includes("waktu pelaksanaan") && nextTxt) meta.waktuPelaksanaan = nextTxt;
+      if (low.includes("keluaran sub kegiatan") && nextTxt) meta.keluaran = nextTxt;
+      if (low.includes(`alokasi tahun ${meta.tahunAnggaran}`) || (low.includes("alokasi tahun") && angkaAman(row[c + 1]) > 0)) {
+        meta.paguTarget = angkaAman(row[c + 1]);
+      }
+
+      // Deteksi baris header KODE REKENING di kolom c (mendukung kolom A ataupun B)
+      if (headerRowIdx < 0 && low.includes("kode rekening") && nextTxt.toLowerCase().includes("uraian")) {
+        headerRowIdx = r;
+        colMap = {
+          kode: c,
+          uraian1: c + 1,
+          uraian2: c + 2,
+          koef: c + 3,
+          vol: c + 4,
+          sat: c + 5,
+          harga: c + 6,
+          ppn: c + 7,
+          jumlah: c + 8
+        };
+        const batasKanan = Math.min(c + 9, row.length - 1);
+        for (let k = c + 2; k <= batasKanan; k++) {
+          const h = String(row[k] || "").toLowerCase();
+          if (h.includes("jumlah")) colMap.jumlah = k;
+        }
+        const nextRow = rows[r + 1] || [];
+        const batasSub = Math.min(c + 9, nextRow.length - 1);
+        for (let k = c + 2; k <= batasSub; k++) {
+          const sub = String(nextRow[k] || "").toLowerCase().trim();
+          if (sub.includes("koef")) colMap.koef = k;
+          else if (sub.includes("vol")) colMap.vol = k;
+          else if (sub.includes("satuan")) colMap.sat = k;
+          else if (sub.includes("harga")) colMap.harga = k;
+          else if (sub.includes("ppn")) colMap.ppn = k;
+        }
+      }
     }
 
-    // Deteksi baris header KODE REKENING
-    if (c0Low.includes("kode rekening") && c1.toLowerCase().includes("uraian")) {
-      headerRowIdx = r;
-      // Cari kolom Jumlah pada sisi kiri (kolom 0..9 saja untuk menghindari tabel perbandingan kanan)
-      for (let c = 2; c <= Math.min(9, row.length - 1); c++) {
-        const h = String(row[c] || "").toLowerCase();
-        if (h.includes("jumlah")) colMap.jumlah = c;
-      }
-      const nextRow = rows[r + 1] || [];
-      for (let c = 2; c <= Math.min(9, nextRow.length - 1); c++) {
-        const sub = String(nextRow[c] || "").toLowerCase().trim();
-        if (sub.includes("koef")) colMap.koef = c;
-        else if (sub.includes("vol")) colMap.vol = c;
-        else if (sub.includes("satuan")) colMap.sat = c;
-        else if (sub.includes("harga")) colMap.harga = c;
-        else if (sub.includes("ppn")) colMap.ppn = c;
-      }
-      break;
-    }
+    if (headerRowIdx >= 0) break;
   }
 
   const startRow = headerRowIdx >= 0 ? headerRowIdx + 2 : 0;
   let kodeRekeningAktif = "";
   let namaRekeningAktif = "";
-  let kelompokInduk = meta.keluaran || "Umum";
-  let kelompokAktif = meta.keluaran || "Umum";
+  let kelompokInduk = normNamaKelompokDnc(meta.keluaran, "Umum");
+  let kelompokAktif = kelompokInduk;
+  let baruSetelahRek = false;
+  let sudahAdaBracket = false;
   let urutan = 0;
   const items = [];
 
@@ -1085,6 +1110,10 @@ function parseSheetRkaExcel(ws, namaFile, namaSheet, abaikanHidden = true) {
       if (segmen >= 5) {
         kodeRekeningAktif = kodeRaw;
         namaRekeningAktif = u1Raw.replace(/\s+/g, " ").trim();
+        // Reset ke kelompok induk tiap kali masuk akun rekening baru agar tidak bocor dari rekening sebelumnya
+        kelompokAktif = kelompokInduk;
+        baruSetelahRek = true;
+        sudahAdaBracket = false;
       }
       continue;
     }
@@ -1094,19 +1123,38 @@ function parseSheetRkaExcel(ws, namaFile, namaSheet, abaikanHidden = true) {
     const ppn = angkaAman(ppnRaw);
     const jumlah = angkaAman(jumlahRaw);
 
-    // Deteksi baris Kelompok / Sub-Keluaran: uraian di col C, tapi tanpa volume & harga
-    if (!kodeRaw && u2Raw && (volRaw === null || volRaw === "") && (hargaRaw === null || hargaRaw === "")) {
+    // Deteksi baris Kelompok / Sub-Keluaran ketat:
+    // 1) Baris berpola [Nama Kelompok] dengan jumlah > 0 -> selalu valid sebagai kelompok aktif
+    // 2) Baris judul induk non-bracket hanya diterima tepat setelah kode rekening, sebelum ada [bracket],
+    //    memiliki subtotal > 0, satu baris, tanpa spesifikasi kurung, dan bukan nama item rincian
+    // 3) Baris rincian bervolume kosong / jumlah 0 diabaikan agar tidak memecah kelompok kegiatan
+    if (!kodeRaw && u2Raw && (volRaw === null || volRaw === "") && (hargaRaw === null || hargaRaw === "") && !koefRaw) {
       const bersih = u2Raw.replace(/\s+/g, " ").trim();
       if (/^\[.+\]$/.test(bersih)) {
-        kelompokAktif = bersih.slice(1, -1).trim();
-      } else if (bersih.length > 2) {
+        if (jumlah > 0) {
+          kelompokAktif = normNamaKelompokDnc(bersih.slice(1, -1), kelompokInduk);
+        }
+        sudahAdaBracket = true;
+        baruSetelahRek = false;
+      } else if (
+        baruSetelahRek &&
+        !sudahAdaBracket &&
+        jumlah > 0 &&
+        !u2Raw.includes("\n") &&
+        bersih.length >= 3 &&
+        bersih.length <= 95 &&
+        !bersih.includes("(") &&
+        !DNC_ITEM_LIKE_RE.test(bersih)
+      ) {
         kelompokInduk = bersih;
         kelompokAktif = bersih;
+        baruSetelahRek = false;
       }
       continue;
     }
 
     // Deteksi baris item rincian belanja
+    baruSetelahRek = false;
     const teksUraianPenuh = u2Raw || u1Raw;
     if (!teksUraianPenuh) continue;
     if (abaikanHidden && vol <= 0 && jumlah <= 0) continue;
@@ -1770,131 +1818,884 @@ function renderChecklistGenerator() {
     .join("");
 }
 
+async function rapikanKelompokKegiatanAktif() {
+  const dok = ambilDokumenAktif();
+  if (!dok || !APP_STATE.rincianList.length) {
+    tampilkanToast("Belum ada dokumen RKA atau rincian aktif untuk dirapikan.", "info");
+    return;
+  }
+
+  const adalahKelompokTidakValid = (namaKelompok, uraianItem) => {
+    const k = normNamaKelompokDnc(namaKelompok, "");
+    if (!k) return true;
+    if (k.toLowerCase() === String(uraianItem || "").trim().toLowerCase()) return true;
+    if (k.includes("(") || k.includes("\n") || k.length > 95) return true;
+    if (DNC_ITEM_LIKE_RE.test(k)) return true;
+    return false;
+  };
+
+  // Cari kelompok induk default yang paling sah pada dokumen
+  const hitungValid = {};
+  APP_STATE.rincianList.forEach((it) => {
+    const k = normNamaKelompokDnc(it.kelompok, "");
+    if (!adalahKelompokTidakValid(k, it.uraian)) {
+      hitungValid[k] = (hitungValid[k] || 0) + 1;
+    }
+  });
+  const daftarValid = Object.keys(hitungValid).sort((a, b) => hitungValid[b] - hitungValid[a]);
+  const adaPhotoComp = daftarValid.find((k) => /photo|foto/i.test(k));
+  const kelompokDefault = normNamaKelompokDnc(dok.keluaran, "") || daftarValid[0] || "Umum";
+
+  const urutList = [...APP_STATE.rincianList].sort((a, b) => angkaAman(a.urutan) - angkaAman(b.urutan));
+  let jumlahDiperbaiki = 0;
+  let rekSebelumnya = "";
+  let kelompokTerakhirValid = kelompokDefault;
+
+  for (const item of urutList) {
+    if (item.kodeRekening !== rekSebelumnya) {
+      rekSebelumnya = item.kodeRekening;
+      kelompokTerakhirValid = kelompokDefault;
+    }
+
+    const kBersih = normNamaKelompokDnc(item.kelompok, "");
+    let targetKelompok = kBersih;
+
+    if (adalahKelompokTidakValid(kBersih, item.uraian)) {
+      if (adaPhotoComp && (/lomba\s*foto/i.test(kBersih) || /lomba\s*foto|hadiah\s*lomba/i.test(item.uraian || ""))) {
+        targetKelompok = adaPhotoComp;
+      } else {
+        targetKelompok = kelompokTerakhirValid || kelompokDefault;
+      }
+    } else {
+      kelompokTerakhirValid = kBersih;
+    }
+
+    if ((item.kelompok || "") !== targetKelompok) {
+      item.kelompok = targetKelompok;
+      await dbUpdate(COLLECTIONS.RINCIAN, item.id, { kelompok: targetKelompok });
+      jumlahDiperbaiki += 1;
+    }
+  }
+
+  isiFilterRincian();
+  renderHalamanRincian();
+  renderChecklistGenerator();
+  await renderDashboard();
+
+  tampilkanToast(
+    jumlahDiperbaiki > 0
+      ? `${jumlahDiperbaiki} baris rincian berhasil dirapikan ke kelompok kegiatan yang sesuai.`
+      : "Seluruh kelompok kegiatan pada dokumen aktif sudah rapi.",
+    "sukses"
+  );
+}
+
 function susunScriptConsoleSipd(payload) {
   const jsonData = JSON.stringify(payload, null, 2);
-  return `// =========================================================================
-// RKA-SIPD Automation Studio — Auto-Entry Console Script
-// DigitalNetCare@copyright
-// Dokumen  : ${payload.meta.namaDokumen}
-// Metode   : ${payload.config.metodeSipd === "perubahan" ? "INPUT PERUBAHAN (RKA-P)" : "INPUT BARU (RKA MURNI)"}
-// Item     : ${payload.items.length} baris | Total Pagu: ${formatRupiah(payload.meta.totalPagu)}
-// Berhenti : Ketik window.__DNC_SIPD_STOP__ = true di Console
-// =========================================================================
-(async function jalankanOtomasiSipdDnc() {
-  const PAYLOAD = ${jsonData};
-  const cfg = PAYLOAD.config;
-  window.__DNC_SIPD_STOP__ = false;
+  const labelMetode = payload.config.metodeSipd === "perubahan"
+    ? "INPUT PERUBAHAN (RKA-P)"
+    : "INPUT BARU (RKA MURNI)";
 
-  const jeda = (ms) => new Promise((r) => setTimeout(r, ms));
-  const log = (...a) => cfg.logConsole && console.log("%c[DNC-SIPD]", "color:#2563EB;font-weight:bold;", ...a);
+  const bodyScript = [
+    "// =========================================================================",
+    "// RKA-SIPD Automation Studio — Panel Kontrol Bantu SIPD RI (Mode Standby)",
+    "// DigitalNetCare@copyright",
+    "// Dokumen  : " + payload.meta.namaDokumen,
+    "// Metode   : " + labelMetode,
+    "// Item     : " + payload.items.length + " baris | Total Pagu: " + formatRupiah(payload.meta.totalPagu),
+    "// Cara     : Tempel di Console -> Tekan Enter -> Panel melayang muncul (STANDBY)",
+    "//            Tidak langsung jalan sampai Anda klik Mulai / Tes 1 Item.",
+    "// =========================================================================",
+    "(function pasangPanelKontrolSipdDnc() {",
+    "  'use strict';",
+    "  const PAYLOAD = " + jsonData + ";",
+    "  const cfgAwal = PAYLOAD.config || {};",
+    "  window.__DNC_SIPD_STOP__ = false;",
+    "",
+    "  const PANEL_ID = 'dnc-sipd-panel-v2';",
+    "  const panelLama = document.getElementById(PANEL_ID);",
+    "  if (panelLama) panelLama.remove();",
+    "",
+    "  // --- Helper Dasar & Normalisasi SIPD RI ---",
+    "  const jeda = (ms) => new Promise((r) => setTimeout(r, ms));",
+    "  const escHtml = (s) => String(s == null ? '' : s)",
+    "    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')",
+    "    .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');",
+    "  const fmtRp = (n) => 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');",
+    "  const normTeks = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\\s+/g, ' ').trim();",
+    "",
+    "  // Menyamakan format rekening 4-digit RKA (5.1.02.01.01.0026) & 5-digit SIPD (5.1.02.01.001.00026)",
+    "  function normalisasiRek(kode) {",
+    "    const m = String(kode || '').match(/\\d+(?:\\.\\d+){3,}/);",
+    "    if (!m) return '';",
+    "    return m[0].split('.').map((seg) => String(parseInt(seg, 10) || 0)).join('.');",
+    "  }",
+    "",
+    "  function skorKemiripan(teksA, teksB) {",
+    "    const a = normTeks(teksA).split(' ').filter((w) => w.length >= 2);",
+    "    const b = new Set(normTeks(teksB).split(' ').filter((w) => w.length >= 2));",
+    "    if (!a.length || !b.size) return 0;",
+    "    let cocok = 0;",
+    "    for (let i = 0; i < a.length; i++) { if (b.has(a[i])) cocok++; }",
+    "    return cocok / Math.max(a.length, 1);",
+    "  }",
+    "",
+    "  // Memecah koefisien multi-dimensi seperti '24 m x 3 buah' atau '2 org x 1 hr'",
+    "  function pecahKoefisien(koefStr, volFallback, satFallback) {",
+    "    const bagian = String(koefStr || '').split(/\\s*[xX×]\\s*/).map((s) => s.trim()).filter(Boolean);",
+    "    const hasil = [];",
+    "    for (let i = 0; i < bagian.length; i++) {",
+    "      const m = bagian[i].match(/^([\\d.,]+)\\s*(.*)$/);",
+    "      if (m) {",
+    "        const v = Number(m[1].replace(/\\./g, '').replace(',', '.')) || 1;",
+    "        const s = (m[2] || '').trim() || (i === 0 ? (satFallback || '') : '');",
+    "        hasil.push({ vol: v, sat: s });",
+    "      }",
+    "    }",
+    "    if (!hasil.length) hasil.push({ vol: Number(volFallback) || 1, sat: String(satFallback || '') });",
+    "    return hasil;",
+    "  }",
+    "",
+    "  function elemenTerlihat(el) {",
+    "    if (!el || !el.isConnected) return false;",
+    "    const st = window.getComputedStyle(el);",
+    "    if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') return false;",
+    "    const r = el.getBoundingClientRect();",
+    "    return r.width > 0 && r.height > 0;",
+    "  }",
+    "",
+    "  function diDalamPanel(el) {",
+    "    return !!(el && el.closest && el.closest('#' + PANEL_ID));",
+    "  }",
+    "",
+    "  function isiInputReact(el, nilai) {",
+    "    if (!el) return false;",
+    "    try {",
+    "      const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;",
+    "      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;",
+    "      if (setter) setter.call(el, nilai);",
+    "      else el.value = nilai;",
+    "      el.dispatchEvent(new Event('input', { bubbles: true }));",
+    "      el.dispatchEvent(new Event('change', { bubbles: true }));",
+    "      el.dispatchEvent(new Event('blur', { bubbles: true }));",
+    "      return true;",
+    "    } catch (e) {",
+    "      return false;",
+    "    }",
+    "  }",
+    "",
+    "  function sorotElemen(el, warna) {",
+    "    if (!el || !cfgAwal.autoScroll) return;",
+    "    try {",
+    "      el.scrollIntoView({ behavior: 'smooth', block: 'center' });",
+    "      const prev = el.style.outline;",
+    "      el.style.outline = '2px solid ' + (warna || '#2563EB');",
+    "      setTimeout(() => { if (el && el.isConnected) el.style.outline = prev; }, 900);",
+    "    } catch (e) {}",
+    "  }",
+    "",
+    "  function cariModalAktif() {",
+    "    const kandidat = Array.from(document.querySelectorAll(",
+    "      '[role=\"dialog\"], .modal.show, .modal-dialog, .ant-modal-content, .mantine-Modal-content, .MuiDialog-paper, .chakra-modal__content, form'",
+    "    )).filter((el) => !diDalamPanel(el) && elemenTerlihat(el));",
+    "    // Prioritaskan dialog/modal dibanding form biasa di background",
+    "    const modal = kandidat.find((el) => el.matches('[role=\"dialog\"], .modal.show, .modal-dialog, .ant-modal-content, .mantine-Modal-content, .MuiDialog-paper, .chakra-modal__content'));",
+    "    return modal || kandidat[0] || null;",
+    "  }",
+    "",
+    "  async function tungguModal(harusBuka, timeoutMs) {",
+    "    const mulai = Date.now();",
+    "    const batas = timeoutMs || 7000;",
+    "    while (Date.now() - mulai < batas) {",
+    "      const m = cariModalAktif();",
+    "      const terbuka = !!(m && m.matches && m.matches('[role=\"dialog\"], .modal.show, .modal-dialog, .ant-modal-content, .mantine-Modal-content, .MuiDialog-paper, .chakra-modal__content'));",
+    "      if (harusBuka && terbuka) return m;",
+    "      if (!harusBuka && !terbuka) return true;",
+    "      await jeda(220);",
+    "    }",
+    "    return harusBuka ? cariModalAktif() : false;",
+    "  }",
+    "",
+    "  function ambilLabelField(el) {",
+    "    const bagian = [el.name, el.id, el.placeholder, el.getAttribute('aria-label')];",
+    "    if (el.id) {",
+    "      const lbl = document.querySelector('label[for=\"' + CSS.escape(el.id) + '\"]');",
+    "      if (lbl) bagian.push(lbl.textContent);",
+    "    }",
+    "    const wrap = el.closest('.form-group, .ant-form-item, .mantine-InputWrapper-root, .MuiFormControl-root, div');",
+    "    if (wrap) {",
+    "      const lbl = wrap.querySelector('label, .form-label, .ant-form-item-label');",
+    "      if (lbl && (lbl.textContent || '').length < 80) bagian.push(lbl.textContent);",
+    "    }",
+    "    return bagian.filter(Boolean).join(' ').toLowerCase();",
+    "  }",
+    "",
+    "  function cariFieldDiRoot(root, kataKunciList, selector) {",
+    "    const scope = root || document;",
+    "    const fields = Array.from(scope.querySelectorAll(selector || 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select'))",
+    "      .filter((el) => !diDalamPanel(el) && elemenTerlihat(el) && !el.disabled && !el.readOnly);",
+    "    for (let i = 0; i < kataKunciList.length; i++) {",
+    "      const k = kataKunciList[i].toLowerCase();",
+    "      const ketemu = fields.find((el) => ambilLabelField(el).includes(k));",
+    "      if (ketemu) return ketemu;",
+    "    }",
+    "    return null;",
+    "  }",
+    "",
+    "  function cariTombolDiRoot(root, kataKunciList) {",
+    "    const scope = root || document;",
+    "    const btns = Array.from(scope.querySelectorAll('button, a.btn, [role=\"button\"], input[type=submit]'))",
+    "      .filter((el) => !diDalamPanel(el) && elemenTerlihat(el) && !el.disabled);",
+    "    for (let i = 0; i < kataKunciList.length; i++) {",
+    "      const k = kataKunciList[i].toLowerCase();",
+    "      const ketemu = btns.find((b) => {",
+    "        const txt = ((b.textContent || '') + ' ' + (b.value || '') + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '')).toLowerCase();",
+    "        return txt.includes(k);",
+    "      });",
+    "      if (ketemu) return ketemu;",
+    "    }",
+    "    return null;",
+    "  }",
+    "",
+    "  async function pilihDropdownCerdas(el, nilaiCari, isRekening) {",
+    "    if (!el || !nilaiCari) return false;",
+    "    const targetNorm = isRekening ? normalisasiRek(nilaiCari) : normTeks(nilaiCari);",
+    "    if (el.tagName === 'SELECT') {",
+    "      const opts = Array.from(el.options || []);",
+    "      let terbaik = null;",
+    "      let skorMax = 0;",
+    "      for (let i = 0; i < opts.length; i++) {",
+    "        const oTxt = opts[i].textContent || '';",
+    "        if (isRekening && targetNorm && normalisasiRek(oTxt) === targetNorm) { terbaik = opts[i]; skorMax = 1; break; }",
+    "        const s = skorKemiripan(nilaiCari, oTxt);",
+    "        if (s > skorMax) { skorMax = s; terbaik = opts[i]; }",
+    "      }",
+    "      if (terbaik && skorMax >= 0.35) {",
+    "        el.value = terbaik.value;",
+    "        el.dispatchEvent(new Event('change', { bubbles: true }));",
+    "        return true;",
+    "      }",
+    "      return false;",
+    "    }",
+    "    // Input combobox React / Select2 / AntD / Mantine",
+    "    el.focus();",
+    "    el.click();",
+    "    isiInputReact(el, nilaiCari);",
+    "    await jeda(450);",
+    "    const opsiList = Array.from(document.querySelectorAll('[role=\"option\"], .ant-select-item-option, .select2-results__option, .mantine-Select-option, li[data-value]'))",
+    "      .filter((o) => !diDalamPanel(o) && elemenTerlihat(o));",
+    "    if (opsiList.length) {",
+    "      let terbaik = null;",
+    "      let skorMax = 0;",
+    "      for (let i = 0; i < opsiList.length; i++) {",
+    "        const oTxt = opsiList[i].textContent || '';",
+    "        if (isRekening && targetNorm && normalisasiRek(oTxt) === targetNorm) { terbaik = opsiList[i]; skorMax = 1; break; }",
+    "        const s = skorKemiripan(nilaiCari, oTxt);",
+    "        if (s > skorMax) { skorMax = s; terbaik = opsiList[i]; }",
+    "      }",
+    "      if (terbaik && skorMax >= 0.3) {",
+    "        terbaik.click();",
+    "        await jeda(250);",
+    "        return true;",
+    "      }",
+    "    }",
+    "    return true;",
+    "  }",
+    "",
+    "  function aturCheckboxPajak(modal, pakaiPpn) {",
+    "    const cbs = Array.from((modal || document).querySelectorAll('input[type=checkbox]')).filter((el) => !diDalamPanel(el));",
+    "    const cbPajak = cbs.find((cb) => {",
+    "      const lbl = ambilLabelField(cb);",
+    "      const parentTxt = (cb.parentElement ? cb.parentElement.textContent : '').toLowerCase();",
+    "      return lbl.includes('pajak') || lbl.includes('ppn') || parentTxt.includes('pajak') || parentTxt.includes('11%');",
+    "    });",
+    "    if (!cbPajak) return false;",
+    "    if (Boolean(cbPajak.checked) !== Boolean(pakaiPpn)) {",
+    "      cbPajak.click();",
+    "    }",
+    "    return true;",
+    "  }",
+    "",
+    "  async function isiKoefisienModal(modal, item) {",
+    "    const faktor = pecahKoefisien(item.koefisien, item.volume, item.satuan);",
+    "    const ambilVolInputs = () => Array.from((modal || document).querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio])'))",
+    "      .filter((el) => !diDalamPanel(el) && elemenTerlihat(el) && !el.disabled && !el.readOnly)",
+    "      .filter((el) => {",
+    "        const l = ambilLabelField(el);",
+    "        return l.includes('volume') || l.includes('koef') || l.includes('vol_');",
+    "      });",
+    "    const btnTambahVol = cariTombolDiRoot(modal, ['tambah volume', '+ volume', 'add volume']);",
+    "    if (faktor.length > 1 && btnTambahVol) {",
+    "      let volInputs = ambilVolInputs();",
+    "      let guard = 0;",
+    "      while (volInputs.length < faktor.length && guard < 4) {",
+    "        btnTambahVol.click();",
+    "        await jeda(250);",
+    "        volInputs = ambilVolInputs();",
+    "        guard++;",
+    "      }",
+    "    }",
+    "    const volInputsAkhir = ambilVolInputs();",
+    "    if (volInputsAkhir.length >= faktor.length && faktor.length > 1) {",
+    "      for (let i = 0; i < faktor.length; i++) {",
+    "        sorotElemen(volInputsAkhir[i]);",
+    "        isiInputReact(volInputsAkhir[i], String(faktor[i].vol));",
+    "        await jeda(180);",
+    "      }",
+    "      return true;",
+    "    }",
+    "    if (volInputsAkhir.length) {",
+    "      sorotElemen(volInputsAkhir[0]);",
+    "      isiInputReact(volInputsAkhir[0], String(item.volume));",
+    "      await jeda(180);",
+    "      return true;",
+    "    }",
+    "    return false;",
+    "  }",
+    "",
+    "  function cariBarisTabelSipdUntukItem(item) {",
+    "    const rows = Array.from(document.querySelectorAll('tbody tr, [role=\"row\"]'))",
+    "      .filter((tr) => !diDalamPanel(tr) && elemenTerlihat(tr));",
+    "    const targetRek = normalisasiRek(item.kodeRekening);",
+    "    let rekSaatIni = '';",
+    "    let kandidatTerbaik = null;",
+    "    let skorTerbaik = 0;",
+    "",
+    "    for (let i = 0; i < rows.length; i++) {",
+    "      const tr = rows[i];",
+    "      const teks = (tr.innerText || tr.textContent || '').trim();",
+    "      if (!teks) continue;",
+    "      const rekBaris = normalisasiRek(teks);",
+    "      if (rekBaris && rekBaris.split('.').length >= 5) rekSaatIni = rekBaris;",
+    "",
+    "      const skorUraian = skorKemiripan(item.uraian, teks);",
+    "      const skorSpek = item.spesifikasi ? skorKemiripan(item.spesifikasi, teks) : 0;",
+    "      let skorTotal = (skorUraian * 0.72) + (skorSpek * 0.28);",
+    "      if (targetRek && rekSaatIni === targetRek) skorTotal += 0.25;",
+    "      const angkaRp = String(Math.round(item.jumlah || 0)).replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');",
+    "      if (angkaRp.length >= 4 && teks.includes(angkaRp)) skorTotal += 0.12;",
+    "",
+    "      // Pastikan baris punya tombol aksi (minimal 1 button/icon) agar bukan baris header rekening",
+    "      const tombolBaris = tr.querySelectorAll('button, a, [role=\"button\"]');",
+    "      if (tombolBaris.length > 0 && skorTotal > skorTerbaik) {",
+    "        skorTerbaik = skorTotal;",
+    "        kandidatTerbaik = tr;",
+    "      }",
+    "    }",
+    "    return skorTerbaik >= 0.38 ? { row: kandidatTerbaik, skor: skorTerbaik } : null;",
+    "  }",
+    "",
+    "  function cariTombolEditDiBaris(tr) {",
+    "    if (!tr) return null;",
+    "    const btns = Array.from(tr.querySelectorAll('button, a, [role=\"button\"]')).filter(elemenTerlihat);",
+    "    const byAttr = btns.find((b) => {",
+    "      const meta = ((b.textContent || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.className || '')).toLowerCase();",
+    "      if (meta.includes('ubah') || meta.includes('edit') || meta.includes('pencil') || meta.includes('pensil')) return true;",
+    "      const ic = b.querySelector('i, svg');",
+    "      if (ic) {",
+    "        const c = String(ic.getAttribute('class') || '') + ' ' + String(ic.getAttribute('data-icon') || '');",
+    "        if (/pencil|edit|pen|ubah/i.test(c)) return true;",
+    "      }",
+    "      return false;",
+    "    });",
+    "    if (byAttr) return byAttr;",
+    "    // Pola standar 3 ikon aksi SIPD RI: [Mata/Detail, Pensil/Edit, Sampah/Hapus] -> indeks ke-1 adalah Edit",
+    "    if (btns.length >= 3) return btns[1];",
+    "    return btns[0] || null;",
+    "  }",
+    "",
+    "  // --- State Panel Kontrol ---",
+    "  const kelompokUnik = Array.from(new Set(PAYLOAD.items.map((x) => x.kelompok || 'Umum')));",
+    "  const state = {",
+    "    status: 'STANDBY', // STANDBY | BERJALAN | DIJEDA | SELESAI | DIHENTIKAN",
+    "    metode: cfgAwal.metodeSipd === 'perubahan' ? 'perubahan' : 'baru',",
+    "    kelompok: 'SEMUA',",
+    "    mulaiBaris: 1,",
+    "    delayMs: Math.max(300, Number(cfgAwal.delayMs) || 1200),",
+    "    autoSimpan: cfgAwal.metodeSipd === 'perubahan',",
+    "    autoGantiRekRef: false,",
+    "    lanjutJikaGagal: !cfgAwal.stopOnError,",
+    "    minimized: false,",
+    "    sedangJalan: false,",
+    "    dijeda: false,",
+    "    harusStop: false,",
+    "    laporan: { sukses: 0, gagal: 0, dilewati: 0, total: 0 },",
+    "    statusItem: {},",
+    "    logList: [],",
+    "    hasilAuditTeks: ''",
+    "  };",
+    "",
+    "  function ambilAntreanAktif() {",
+    "    return PAYLOAD.items.filter((it) => state.kelompok === 'SEMUA' || (it.kelompok || 'Umum') === state.kelompok);",
+    "  }",
+    "",
+    "  // --- Render Panel Melayang (Draggable) ---",
+    "  const panel = document.createElement('div');",
+    "  panel.id = PANEL_ID;",
+    "  panel.setAttribute('style', [",
+    "    'position:fixed', 'top:18px', 'right:18px', 'width:388px', 'max-width:calc(100vw - 24px)',",
+    "    'z-index:2147483647', 'background:#FFFFFF', 'color:#0F172A', 'border:1px solid #CBD5E1',",
+    "    'border-radius:14px', 'box-shadow:0 20px 45px rgba(15,23,42,0.24)',",
+    "    'font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif', 'font-size:12.5px',",
+    "    'overflow:hidden', 'display:flex', 'flex-direction:column'",
+    "  ].join(';'));",
+    "",
+    "  const opsiKelompokHtml = '<option value=\"SEMUA\">Semua Kelompok (' + PAYLOAD.items.length + ' item)</option>' +",
+    "    kelompokUnik.map((k) => {",
+    "      const sub = PAYLOAD.items.filter((x) => (x.kelompok || 'Umum') === k);",
+    "      return '<option value=\"' + escHtml(k) + '\">' + escHtml(k) + ' (' + sub.length + ' item)</option>';",
+    "    }).join('');",
+    "",
+    "  panel.innerHTML = [",
+    "    '<div id=\"dncSipdHeader\" style=\"background:#0F172A;color:#F8FAFC;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:move;user-select:none;\">',",
+    "    '  <div style=\"min-width:0;\">',",
+    "    '    <div style=\"font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px;\">',",
+    "    '      <span style=\"display:inline-block;width:8px;height:8px;border-radius:50%;background:#38BDF8;\"></span>',",
+    "    '      <span>Panel Bantu SIPD RI</span>',",
+    "    '    </div>',",
+    "    '    <div style=\"font-size:10.5px;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;\" title=\"' + escHtml(PAYLOAD.meta.namaDokumen) + '\">' + escHtml(PAYLOAD.meta.namaDokumen) + ' • ' + escHtml(fmtRp(PAYLOAD.meta.totalPagu)) + '</div>',",
+    "    '  </div>',",
+    "    '  <div style=\"display:flex;align-items:center;gap:5px;flex-shrink:0;\">',",
+    "    '    <span id=\"dncSipdBadgeStatus\" style=\"font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:#1E3A8A;color:#DBEAFE;\">STANDBY</span>',",
+    "    '    <button id=\"dncSipdBtnMin\" type=\"button\" title=\"Minimize\" style=\"border:none;background:#1E293B;color:#E2E8F0;width:24px;height:24px;border-radius:6px;cursor:pointer;font-weight:700;\">−</button>',",
+    "    '    <button id=\"dncSipdBtnTutup\" type=\"button\" title=\"Tutup Panel\" style=\"border:none;background:#7F1D1D;color:#FEE2E2;width:24px;height:24px;border-radius:6px;cursor:pointer;font-weight:700;\">×</button>',",
+    "    '  </div>',",
+    "    '</div>',",
+    "    '<div id=\"dncSipdBody\" style=\"padding:11px 12px;display:flex;flex-direction:column;gap:9px;max-height:78vh;overflow-y:auto;\">',",
+    "    '  <div style=\"display:grid;grid-template-columns:1fr 1fr;gap:7px;\">',",
+    "    '    <label style=\"display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:#475569;\">Metode SIPD',",
+    "    '      <select id=\"dncSipdMetode\" style=\"padding:6px 7px;border:1px solid #CBD5E1;border-radius:7px;font-size:12px;background:#FFF;\">',",
+    "    '        <option value=\"baru\">Input Baru (Murni)</option>',",
+    "    '        <option value=\"perubahan\">Input Perubahan (RKA-P)</option>',",
+    "    '      </select>',",
+    "    '    </label>',",
+    "    '    <label style=\"display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:#475569;\">Kelompok Kegiatan',",
+    "    '      <select id=\"dncSipdKelompok\" style=\"padding:6px 7px;border:1px solid #CBD5E1;border-radius:7px;font-size:12px;background:#FFF;\">' + opsiKelompokHtml + '</select>',",
+    "    '    </label>',",
+    "    '  </div>',",
+    "    '  <div style=\"display:grid;grid-template-columns:1fr 1fr;gap:7px;\">',",
+    "    '    <label style=\"display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:#475569;\">Mulai Baris Ke-',",
+    "    '      <input id=\"dncSipdStart\" type=\"number\" min=\"1\" value=\"1\" style=\"padding:6px 7px;border:1px solid #CBD5E1;border-radius:7px;font-size:12px;\">',",
+    "    '    </label>',",
+    "    '    <label style=\"display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:#475569;\">Jeda Antar Aksi (ms)',",
+    "    '      <input id=\"dncSipdDelay\" type=\"number\" min=\"300\" step=\"100\" value=\"' + state.delayMs + '\" style=\"padding:6px 7px;border:1px solid #CBD5E1;border-radius:7px;font-size:12px;\">',",
+    "    '    </label>',",
+    "    '  </div>',",
+    "    '  <div style=\"background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:7px 9px;display:flex;flex-direction:column;gap:5px;font-size:11.5px;\">',",
+    "    '    <label style=\"display:flex;align-items:center;gap:6px;cursor:pointer;\"><input id=\"dncSipdOptSimpan\" type=\"checkbox\"> <span>Auto-Simpan modal (matikan untuk Human-in-the-Loop)</span></label>',",
+    "    '    <label style=\"display:flex;align-items:center;gap:6px;cursor:pointer;\"><input id=\"dncSipdOptGantiRek\" type=\"checkbox\"> <span>Auto-klik \"Ganti ke rekening referensi\" (kotak kuning)</span></label>',",
+    "    '    <label style=\"display:flex;align-items:center;gap:6px;cursor:pointer;\"><input id=\"dncSipdOptLanjutErr\" type=\"checkbox\"> <span>Lanjut otomatis bila 1 baris gagal</span></label>',",
+    "    '  </div>',",
+    "    '  <div style=\"display:grid;grid-template-columns:1fr 1fr;gap:6px;\">',",
+    "    '    <button id=\"dncSipdBtnMulai\" type=\"button\" style=\"padding:8px 10px;border:none;border-radius:8px;background:#2563EB;color:#FFF;font-weight:700;font-size:12px;cursor:pointer;\">Mulai Auto-Input</button>',",
+    "    '    <button id=\"dncSipdBtnTes1\" type=\"button\" style=\"padding:8px 10px;border:1px solid #2563EB;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-weight:700;font-size:12px;cursor:pointer;\">Tes 1 Item</button>',",
+    "    '    <button id=\"dncSipdBtnJeda\" type=\"button\" disabled style=\"padding:7px 10px;border:1px solid #D97706;border-radius:8px;background:#FFFBEB;color:#B45309;font-weight:600;font-size:12px;cursor:pointer;\">Jeda</button>',",
+    "    '    <button id=\"dncSipdBtnStop\" type=\"button\" disabled style=\"padding:7px 10px;border:1px solid #DC2626;border-radius:8px;background:#FEF2F2;color:#B91C1C;font-weight:600;font-size:12px;cursor:pointer;\">Stop</button>',",
+    "    '  </div>',",
+    "    '  <button id=\"dncSipdBtnAudit\" type=\"button\" style=\"padding:7px 10px;border:1px solid #0F172A;border-radius:8px;background:#0F172A;color:#F8FAFC;font-weight:600;font-size:12px;cursor:pointer;\">Cek Akhir Layar SIPD (Rekonsiliasi Pagu)</button>',",
+    "    '  <div>',",
+    "    '    <div style=\"display:flex;justify-content:space-between;font-size:11px;color:#475569;margin-bottom:4px;\">',",
+    "    '      <span id=\"dncSipdTeksProgres\">Standby • Siap memproses ' + PAYLOAD.items.length + ' item</span>',",
+    "    '      <span id=\"dncSipdPersen\" style=\"font-weight:700;\">0%</span>',",
+    "    '    </div>',",
+    "    '    <div style=\"height:7px;background:#E2E8F0;border-radius:999px;overflow:hidden;\">',",
+    "    '      <div id=\"dncSipdBar\" style=\"height:100%;width:0%;background:#2563EB;transition:width .25s ease;\"></div>',",
+    "    '    </div>',",
+    "    '  </div>',",
+    "    '  <div id=\"dncSipdBoxAudit\" style=\"display:none;background:#F0FDF4;border:1px solid #86EFAC;border-radius:8px;padding:8px 9px;font-size:11.5px;\"></div>',",
+    "    '  <div style=\"border:1px solid #E2E8F0;border-radius:8px;overflow:hidden;\">',",
+    "    '    <div style=\"background:#F1F5F9;padding:5px 8px;font-size:11px;font-weight:700;color:#334155;display:flex;justify-content:space-between;\">',",
+    "    '      <span>Antrean Item Aktif</span><span id=\"dncSipdCountAntrean\"></span>',",
+    "    '    </div>',",
+    "    '    <div id=\"dncSipdDaftarItem\" style=\"max-height:115px;overflow-y:auto;padding:4px 6px;display:flex;flex-direction:column;gap:3px;font-size:11px;\"></div>',",
+    "    '  </div>',",
+    "    '  <div style=\"background:#0F172A;color:#CBD5E1;border-radius:8px;padding:7px 8px;font-family:ui-monospace,Consolas,monospace;font-size:10.5px;max-height:95px;overflow-y:auto;\" id=\"dncSipdLog\"></div>',",
+    "    '  <div style=\"font-size:10px;color:#94A3B8;text-align:center;\">DigitalNetCare@copyright • Panel Mode Standby Aman</div>',",
+    "    '</div>'",
+    "  ].join('\\n');",
+    "",
+    "  document.body.appendChild(panel);",
+    "",
+    "  // --- Referensi Elemen Panel ---",
+    "  const elHeader = panel.querySelector('#dncSipdHeader');",
+    "  const elBody = panel.querySelector('#dncSipdBody');",
+    "  const elBadge = panel.querySelector('#dncSipdBadgeStatus');",
+    "  const elMetode = panel.querySelector('#dncSipdMetode');",
+    "  const elKelompok = panel.querySelector('#dncSipdKelompok');",
+    "  const elStart = panel.querySelector('#dncSipdStart');",
+    "  const elDelay = panel.querySelector('#dncSipdDelay');",
+    "  const elOptSimpan = panel.querySelector('#dncSipdOptSimpan');",
+    "  const elOptGantiRek = panel.querySelector('#dncSipdOptGantiRek');",
+    "  const elOptLanjutErr = panel.querySelector('#dncSipdOptLanjutErr');",
+    "  const elBtnMulai = panel.querySelector('#dncSipdBtnMulai');",
+    "  const elBtnTes1 = panel.querySelector('#dncSipdBtnTes1');",
+    "  const elBtnJeda = panel.querySelector('#dncSipdBtnJeda');",
+    "  const elBtnStop = panel.querySelector('#dncSipdBtnStop');",
+    "  const elBtnAudit = panel.querySelector('#dncSipdBtnAudit');",
+    "  const elTeksProgres = panel.querySelector('#dncSipdTeksProgres');",
+    "  const elPersen = panel.querySelector('#dncSipdPersen');",
+    "  const elBar = panel.querySelector('#dncSipdBar');",
+    "  const elBoxAudit = panel.querySelector('#dncSipdBoxAudit');",
+    "  const elDaftarItem = panel.querySelector('#dncSipdDaftarItem');",
+    "  const elCountAntrean = panel.querySelector('#dncSipdCountAntrean');",
+    "  const elLog = panel.querySelector('#dncSipdLog');",
+    "",
+    "  elMetode.value = state.metode;",
+    "  elOptSimpan.checked = state.autoSimpan;",
+    "  elOptGantiRek.checked = state.autoGantiRekRef;",
+    "  elOptLanjutErr.checked = state.lanjutJikaGagal;",
+    "",
+    "  function tambahLog(pesan, level) {",
+    "    const jam = new Date().toLocaleTimeString('id-ID', { hour12: false });",
+    "    const warna = level === 'err' ? '#FCA5A5' : level === 'ok' ? '#86EFAC' : level === 'warn' ? '#FDE68A' : '#CBD5E1';",
+    "    state.logList.push({ jam, pesan, warna });",
+    "    if (state.logList.length > 60) state.logList.shift();",
+    "    elLog.innerHTML = state.logList.map((l) =>",
+    "      '<div style=\"color:' + l.warna + ';margin-bottom:2px;\">[' + l.jam + '] ' + escHtml(l.pesan) + '</div>'",
+    "    ).join('');",
+    "    elLog.scrollTop = elLog.scrollHeight;",
+    "    if (cfgAwal.logConsole) console.log('[DNC-SIPD]', pesan);",
+    "  }",
+    "",
+    "  function setStatus(statusBaru) {",
+    "    state.status = statusBaru;",
+    "    elBadge.textContent = statusBaru;",
+    "    const gaya = {",
+    "      STANDBY: ['#1E3A8A', '#DBEAFE'],",
+    "      BERJALAN: ['#15803D', '#DCFCE7'],",
+    "      DIJEDA: ['#B45309', '#FEF3C7'],",
+    "      SELESAI: ['#0F766E', '#CCFBF1'],",
+    "      DIHENTIKAN: ['#991B1B', '#FEE2E2']",
+    "    }[statusBaru] || ['#1E3A8A', '#DBEAFE'];",
+    "    elBadge.style.background = gaya[0];",
+    "    elBadge.style.color = gaya[1];",
+    "    elBtnMulai.disabled = state.sedangJalan;",
+    "    elBtnTes1.disabled = state.sedangJalan;",
+    "    elBtnJeda.disabled = !state.sedangJalan;",
+    "    elBtnStop.disabled = !state.sedangJalan;",
+    "    elBtnJeda.textContent = state.dijeda ? 'Lanjut' : 'Jeda';",
+    "  }",
+    "",
+    "  function renderAntrean() {",
+    "    const list = ambilAntreanAktif();",
+    "    elStart.max = Math.max(1, list.length);",
+    "    if (Number(elStart.value) > list.length) elStart.value = 1;",
+    "    const totalRp = list.reduce((s, x) => s + (Number(x.jumlah) || 0), 0);",
+    "    elCountAntrean.textContent = list.length + ' item • ' + fmtRp(totalRp);",
+    "    elDaftarItem.innerHTML = list.map((it, idx) => {",
+    "      const st = state.statusItem[idx] || 'menunggu';",
+    "      const badge = st === 'ok' ? '<span style=\"color:#15803D;font-weight:700;\">✓</span>'",
+    "        : st === 'err' ? '<span style=\"color:#DC2626;font-weight:700;\">✕</span>'",
+    "        : st === 'aktif' ? '<span style=\"color:#2563EB;font-weight:700;\">▶</span>'",
+    "        : '<span style=\"color:#94A3B8;\">•</span>';",
+    "      return '<div style=\"display:flex;justify-content:space-between;gap:6px;padding:3px 4px;border-radius:5px;background:' + (st === 'aktif' ? '#EFF6FF' : 'transparent') + ';\">' +",
+    "        '<span style=\"white-space:nowrap;overflow:hidden;text-overflow:ellipsis;\" title=\"' + escHtml(it.uraian) + '\">' + badge + ' #' + (idx + 1) + ' ' + escHtml(it.uraian) + '</span>' +",
+    "        '<span style=\"flex-shrink:0;color:#475569;font-variant-numeric:tabular-nums;\">' + escHtml(fmtRp(it.jumlah)) + '</span>' +",
+    "      '</div>';",
+    "    }).join('');",
+    "  }",
+    "",
+    "  function updateProgres(selesai, total, catatan) {",
+    "    const pct = total > 0 ? Math.min(100, Math.round((selesai / total) * 100)) : 0;",
+    "    elPersen.textContent = pct + '%';",
+    "    elBar.style.width = pct + '%';",
+    "    elTeksProgres.textContent = catatan || ('Diproses ' + selesai + ' / ' + total + ' item');",
+    "  }",
+    "",
+    "  // --- Fitur Drag Panel ---",
+    "  let dragAktif = false, dragOffX = 0, dragOffY = 0;",
+    "  elHeader.addEventListener('mousedown', (e) => {",
+    "    if (e.target.tagName === 'BUTTON') return;",
+    "    dragAktif = true;",
+    "    const r = panel.getBoundingClientRect();",
+    "    dragOffX = e.clientX - r.left;",
+    "    dragOffY = e.clientY - r.top;",
+    "    panel.style.right = 'auto';",
+    "    panel.style.left = r.left + 'px';",
+    "    panel.style.top = r.top + 'px';",
+    "  });",
+    "  document.addEventListener('mousemove', (e) => {",
+    "    if (!dragAktif) return;",
+    "    panel.style.left = Math.max(6, Math.min(window.innerWidth - 90, e.clientX - dragOffX)) + 'px';",
+    "    panel.style.top = Math.max(6, Math.min(window.innerHeight - 50, e.clientY - dragOffY)) + 'px';",
+    "  });",
+    "  document.addEventListener('mouseup', () => { dragAktif = false; });",
+    "",
+    "  // --- Mesin Otomasi Per Item (Input Baru & Input Perubahan) ---",
+    "  async function tungguJikaDijeda() {",
+    "    while (state.dijeda && !state.harusStop && !window.__DNC_SIPD_STOP__) {",
+    "      await jeda(250);",
+    "    }",
+    "  }",
+    "",
+    "  async function prosesSatuItem(item, nomorUrut) {",
+    "    const delay = state.delayMs;",
+    "    let modal = null;",
+    "",
+    "    if (state.metode === 'perubahan') {",
+    "      // 1. Cari baris rincian eksisting di tabel SIPD RI & klik tombol Pensil (Edit)",
+    "      const cocok = cariBarisTabelSipdUntukItem(item);",
+    "      if (!cocok) {",
+    "        throw new Error('Baris \"' + item.uraian + '\" (' + item.kodeRekening + ') tidak ditemukan di tabel SIPD aktif.');",
+    "      }",
+    "      sorotElemen(cocok.row, '#D97706');",
+    "      const btnEdit = cariTombolEditDiBaris(cocok.row);",
+    "      if (!btnEdit) throw new Error('Tombol Edit (ikon pensil) tidak ditemukan pada baris \"' + item.uraian + '\".');",
+    "      btnEdit.click();",
+    "      modal = await tungguModal(true, 6000);",
+    "      await jeda(Math.min(delay, 900));",
+    "",
+    "      // 2. Cek peringatan kotak kuning Ganti ke rekening referensi (opsional)",
+    "      if (state.autoGantiRekRef && modal) {",
+    "        const btnGanti = cariTombolDiRoot(modal, ['ganti ke rekening referensi', 'rekening referensi']);",
+    "        if (btnGanti) {",
+    "          sorotElemen(btnGanti, '#D97706');",
+    "          btnGanti.click();",
+    "          tambahLog('Klik tombol Ganti ke rekening referensi pada #' + nomorUrut, 'warn');",
+    "          await jeda(600);",
+    "        }",
+    "      }",
+    "    } else {",
+    "      // Mode INPUT BARU: buka modal + Tambah rincian / Tambah standar",
+    "      modal = cariModalAktif();",
+    "      const sudahModal = !!(modal && modal.matches && modal.matches('[role=\"dialog\"], .modal.show, .modal-dialog, .ant-modal-content, .mantine-Modal-content, .MuiDialog-paper, .chakra-modal__content'));",
+    "      if (!sudahModal) {",
+    "        const btnTambah = cariTombolDiRoot(document, ['tambah rincian', 'tambah standar', 'tambah komponen', '+ tambah']);",
+    "        if (!btnTambah) throw new Error('Tombol \"+ Tambah rincian\" tidak ditemukan di layar SIPD aktif.');",
+    "        sorotElemen(btnTambah, '#2563EB');",
+    "        btnTambah.click();",
+    "        modal = await tungguModal(true, 6000);",
+    "        await jeda(Math.min(delay, 900));",
+    "      }",
+    "    }",
+    "",
+    "    const scope = modal || document;",
+    "    let jumlahFieldTerisi = 0;",
+    "",
+    "    // 3. Isi field-field SIPD RI (hanya field yang aktif/tidak disabled)",
+    "    if (state.metode === 'baru') {",
+    "      const inpObjek = cariFieldDiRoot(scope, ['objek belanja', 'jenis belanja']);",
+    "      if (inpObjek && !inpObjek.value) { await pilihDropdownCerdas(inpObjek, 'Belanja Barang Jasa', false); }",
+    "      const inpRek = cariFieldDiRoot(scope, ['rekening', 'akun', 'kode_akun']);",
+    "      if (inpRek) { sorotElemen(inpRek); if (await pilihDropdownCerdas(inpRek, item.kodeRekening, true)) jumlahFieldTerisi++; await jeda(280); }",
+    "    }",
+    "",
+    "    if (PAYLOAD.meta.sumberDana) {",
+    "      const inpSumber = cariFieldDiRoot(scope, ['sumber dana', 'sumber pendanaan']);",
+    "      if (inpSumber) { sorotElemen(inpSumber); if (await pilihDropdownCerdas(inpSumber, PAYLOAD.meta.sumberDana, false)) jumlahFieldTerisi++; await jeda(240); }",
+    "    }",
+    "",
+    "    const inpKelompok = cariFieldDiRoot(scope, ['pengelompokan', 'paket', 'kelompok', 'subtitle']);",
+    "    if (inpKelompok) { sorotElemen(inpKelompok); if (await pilihDropdownCerdas(inpKelompok, item.kelompok, false)) jumlahFieldTerisi++; await jeda(240); }",
+    "",
+    "    if (state.metode === 'baru') {",
+    "      const inpKomponen = cariFieldDiRoot(scope, ['komponen', 'uraian', 'nama_standar', 'standar harga']);",
+    "      if (inpKomponen) { sorotElemen(inpKomponen); if (await pilihDropdownCerdas(inpKomponen, item.uraian, false)) jumlahFieldTerisi++; await jeda(300); }",
+    "    }",
+    "",
+    "    const inpKet = cariFieldDiRoot(scope, ['keterangan']);",
+    "    if (inpKet) { sorotElemen(inpKet); if (isiInputReact(inpKet, item.keteranganSipd || item.kelompok)) jumlahFieldTerisi++; await jeda(200); }",
+    "",
+    "    if (aturCheckboxPajak(scope, Number(item.ppn) > 0)) jumlahFieldTerisi++;",
+    "    if (await isiKoefisienModal(scope, item)) jumlahFieldTerisi++;",
+    "",
+    "    if (state.metode === 'baru') {",
+    "      const inpHarga = cariFieldDiRoot(scope, ['harga satuan', 'harga']);",
+    "      if (inpHarga) { sorotElemen(inpHarga); if (isiInputReact(inpHarga, String(item.harga))) jumlahFieldTerisi++; await jeda(180); }",
+    "    }",
+    "",
+    "    if (jumlahFieldTerisi === 0) {",
+    "      throw new Error('Tidak ada field form SIPD yang berhasil diisi pada modal aktif.');",
+    "    }",
+    "",
+    "    // 4. Simpan otomatis atau Human-in-the-Loop",
+    "    const btnSimpan = cariTombolDiRoot(scope, ['simpan', 'save', 'submit']);",
+    "    if (state.autoSimpan) {",
+    "      if (!btnSimpan) throw new Error('Tombol Simpan pada modal SIPD tidak ditemukan.');",
+    "      sorotElemen(btnSimpan, '#16A34A');",
+    "      btnSimpan.click();",
+    "      await tungguModal(false, 7000);",
+    "      await jeda(delay);",
+    "    } else {",
+    "      if (btnSimpan) sorotElemen(btnSimpan, '#16A34A');",
+    "      tambahLog('Human-in-the-Loop #' + nomorUrut + ': silakan cek SSH/Koefisien lalu klik Simpan di SIPD.', 'warn');",
+    "      if (state.sedangJalan) {",
+    "        state.dijeda = true;",
+    "        setStatus('DIJEDA');",
+    "        await tungguJikaDijeda();",
+    "      }",
+    "    }",
+    "  }",
+    "",
+    "  async function jalankanAntrean(hanyaSatuItem) {",
+    "    if (state.sedangJalan) return;",
+    "    state.metode = elMetode.value;",
+    "    state.kelompok = elKelompok.value;",
+    "    state.mulaiBaris = Math.max(1, Number(elStart.value) || 1);",
+    "    state.delayMs = Math.max(300, Number(elDelay.value) || 1200);",
+    "    state.autoSimpan = elOptSimpan.checked;",
+    "    state.autoGantiRekRef = elOptGantiRek.checked;",
+    "    state.lanjutJikaGagal = elOptLanjutErr.checked;",
+    "",
+    "    const list = ambilAntreanAktif();",
+    "    if (!list.length) {",
+    "      tambahLog('Antrean kosong untuk kelompok terpilih.', 'warn');",
+    "      return;",
+    "    }",
+    "",
+    "    const startIdx = Math.min(list.length - 1, state.mulaiBaris - 1);",
+    "    const endIdx = hanyaSatuItem ? startIdx : list.length - 1;",
+    "    state.sedangJalan = true;",
+    "    state.dijeda = false;",
+    "    state.harusStop = false;",
+    "    window.__DNC_SIPD_STOP__ = false;",
+    "    state.laporan = { sukses: 0, gagal: 0, dilewati: 0, total: (endIdx - startIdx + 1) };",
+    "    setStatus('BERJALAN');",
+    "    tambahLog((hanyaSatuItem ? 'Tes 1 Item #' + (startIdx + 1) : 'Mulai Auto-Input baris #' + (startIdx + 1) + ' s/d #' + (endIdx + 1)) + ' (' + state.metode.toUpperCase() + ')', 'info');",
+    "",
+    "    let terproses = 0;",
+    "    for (let i = startIdx; i <= endIdx; i++) {",
+    "      await tungguJikaDijeda();",
+    "      if (state.harusStop || window.__DNC_SIPD_STOP__) {",
+    "        tambahLog('Dihentikan pada baris #' + (i + 1) + '.', 'warn');",
+    "        break;",
+    "      }",
+    "      const item = list[i];",
+    "      state.statusItem[i] = 'aktif';",
+    "      renderAntrean();",
+    "      updateProgres(terproses, state.laporan.total, 'Memproses #' + (i + 1) + ': ' + item.uraian.slice(0, 32));",
+    "",
+    "      try {",
+    "        await prosesSatuItem(item, i + 1);",
+    "        state.statusItem[i] = 'ok';",
+    "        state.laporan.sukses++;",
+    "        tambahLog('Berhasil #' + (i + 1) + ' — ' + item.uraian + ' (' + fmtRp(item.jumlah) + ')', 'ok');",
+    "      } catch (err) {",
+    "        state.statusItem[i] = 'err';",
+    "        state.laporan.gagal++;",
+    "        tambahLog('Gagal #' + (i + 1) + ': ' + (err && err.message ? err.message : String(err)), 'err');",
+    "        if (!state.lanjutJikaGagal) {",
+    "          state.harusStop = true;",
+    "          break;",
+    "        }",
+    "      }",
+    "      terproses++;",
+    "      renderAntrean();",
+    "      updateProgres(terproses, state.laporan.total);",
+    "    }",
+    "",
+    "    state.sedangJalan = false;",
+    "    state.dijeda = false;",
+    "    const berhentiManual = state.harusStop || window.__DNC_SIPD_STOP__;",
+    "    setStatus(hanyaSatuItem ? 'STANDBY' : (berhentiManual ? 'DIHENTIKAN' : 'SELESAI'));",
+    "    updateProgres(terproses, state.laporan.total, 'Sukses: ' + state.laporan.sukses + ' • Gagal: ' + state.laporan.gagal);",
+    "    tambahLog('Ringkasan -> Sukses: ' + state.laporan.sukses + ', Gagal: ' + state.laporan.gagal, state.laporan.gagal ? 'warn' : 'ok');",
+    "  }",
+    "",
+    "  // --- Fitur Cek Akhir Layar SIPD (Rekonsiliasi Pagu & Rincian) ---",
+    "  function jalankanAuditLayarSipd() {",
+    "    const list = ambilAntreanAktif();",
+    "    const teksHalaman = document.body.innerText || '';",
+    "    const cariRpSetelah = (pola) => {",
+    "      const m = teksHalaman.match(new RegExp(pola + '[\\\\s\\\\S]{0,80}?Rp\\\\s*([\\\\d.,]+)', 'i'));",
+    "      return m ? Number(m[1].replace(/\\./g, '').replace(',', '.')) || 0 : 0;",
+    "    };",
+    "    const paguSub = cariRpSetelah('Pagu Anggaran Sub Kegiatan');",
+    "    const rincianSub = cariRpSetelah('Rincian Per Sub Kegiatan');",
+    "    const mJmlRincian = teksHalaman.match(/(\\d+)\\s*rincian/i);",
+    "    const jmlBadgeSipd = mJmlRincian ? Number(mJmlRincian[1]) : 0;",
+    "",
+    "    const targetTotal = list.reduce((s, x) => s + (Number(x.jumlah) || 0), 0);",
+    "    let ketemu = 0;",
+    "    const belumKetemu = [];",
+    "    for (let i = 0; i < list.length; i++) {",
+    "      const cocok = cariBarisTabelSipdUntukItem(list[i]);",
+    "      if (cocok) ketemu++;",
+    "      else belumKetemu.push('#' + (i + 1) + ' ' + list[i].uraian + ' (' + fmtRp(list[i].jumlah) + ')');",
+    "    }",
+    "    const selisihPagu = rincianSub > 0 ? (rincianSub - targetTotal) : 0;",
+    "    const statusCocok = belumKetemu.length === 0 && (rincianSub === 0 || Math.abs(selisihPagu) <= 10);",
+    "",
+    "    state.hasilAuditTeks = [",
+    "      'LAPORAN CEK AKHIR LAYAR SIPD RI',",
+    "      'Dokumen: ' + PAYLOAD.meta.namaDokumen,",
+    "      'Target Antrean Excel: ' + list.length + ' item | ' + fmtRp(targetTotal),",
+    "      'Terbaca di Kartu SIPD: Pagu Sub=' + (paguSub ? fmtRp(paguSub) : '-') + ' | Rincian Sub=' + (rincianSub ? fmtRp(rincianSub) : '-') + ' | Badge=' + (jmlBadgeSipd || '-') + ' rincian',",
+    "      'Cocok di Tabel Layar: ' + ketemu + ' / ' + list.length + ' item',",
+    "      'Selisih Nominal: ' + (rincianSub ? fmtRp(selisihPagu) : 'Kartu rincian tidak terbaca di layar'),",
+    "      belumKetemu.length ? ('Belum Terlihat di Tabel Aktif:\\n- ' + belumKetemu.join('\\n- ')) : 'Semua item target terlihat cocok di tabel layar.'",
+    "    ].join('\\n');",
+    "",
+    "    elBoxAudit.style.display = 'block';",
+    "    elBoxAudit.style.background = statusCocok ? '#F0FDF4' : '#FFFBEB';",
+    "    elBoxAudit.style.borderColor = statusCocok ? '#86EFAC' : '#FCD34D';",
+    "    elBoxAudit.innerHTML = [",
+    "      '<div style=\"font-weight:700;margin-bottom:4px;color:' + (statusCocok ? '#166534' : '#92400E') + ';\">' + (statusCocok ? '✓ Rekonsiliasi Layar Cocok' : '⚠ Ditemukan Selisih / Item Belum Terlihat') + '</div>',",
+    "      '<div>Target Excel: <strong>' + list.length + ' item</strong> (' + escHtml(fmtRp(targetTotal)) + ')</div>',",
+    "      '<div>Kartu SIPD: <strong>' + (rincianSub ? escHtml(fmtRp(rincianSub)) : 'Tidak terbaca') + '</strong>' + (jmlBadgeSipd ? ' • ' + jmlBadgeSipd + ' rincian' : '') + '</div>',",
+    "      '<div>Cocok di Tabel: <strong>' + ketemu + '/' + list.length + ' item</strong>' + (rincianSub ? ' • Selisih: <strong>' + escHtml(fmtRp(selisihPagu)) + '</strong>' : '') + '</div>',",
+    "      belumKetemu.length ? '<div style=\"margin-top:4px;max-height:60px;overflow-y:auto;color:#991B1B;font-size:10.5px;\">Belum terlihat: ' + escHtml(belumKetemu.slice(0, 8).join('; ')) + (belumKetemu.length > 8 ? ' (+' + (belumKetemu.length - 8) + ' lagi)' : '') + '</div>' : '',",
+    "      '<button id=\"dncSipdSalinAudit\" type=\"button\" style=\"margin-top:6px;padding:4px 8px;border:1px solid #94A3B8;border-radius:6px;background:#FFF;font-size:11px;cursor:pointer;font-weight:600;\">Salin Laporan Cek</button>'",
+    "    ].join('');",
+    "    const btnSalinAudit = elBoxAudit.querySelector('#dncSipdSalinAudit');",
+    "    if (btnSalinAudit) {",
+    "      btnSalinAudit.addEventListener('click', () => {",
+    "        if (navigator.clipboard) navigator.clipboard.writeText(state.hasilAuditTeks);",
+    "        tambahLog('Laporan Cek Akhir disalin ke clipboard.', 'ok');",
+    "      });",
+    "    }",
+    "    tambahLog('Cek Akhir selesai: ' + ketemu + '/' + list.length + ' item cocok di tabel layar.', statusCocok ? 'ok' : 'warn');",
+    "  }",
+    "",
+    "  // --- Event Listeners Panel ---",
+    "  panel.querySelector('#dncSipdBtnMin').addEventListener('click', () => {",
+    "    state.minimized = !state.minimized;",
+    "    elBody.style.display = state.minimized ? 'none' : 'flex';",
+    "    panel.querySelector('#dncSipdBtnMin').textContent = state.minimized ? '+' : '−';",
+    "  });",
+    "  panel.querySelector('#dncSipdBtnTutup').addEventListener('click', () => {",
+    "    state.harusStop = true;",
+    "    window.__DNC_SIPD_STOP__ = true;",
+    "    panel.remove();",
+    "  });",
+    "  elMetode.addEventListener('change', () => {",
+    "    state.metode = elMetode.value;",
+    "    elOptSimpan.checked = state.metode === 'perubahan';",
+    "    tambahLog('Metode diubah ke ' + (state.metode === 'perubahan' ? 'Input Perubahan (RKA-P)' : 'Input Baru (Murni)'), 'info');",
+    "  });",
+    "  elKelompok.addEventListener('change', () => {",
+    "    state.kelompok = elKelompok.value;",
+    "    state.statusItem = {};",
+    "    elStart.value = 1;",
+    "    renderAntrean();",
+    "  });",
+    "  elBtnMulai.addEventListener('click', () => jalankanAntrean(false));",
+    "  elBtnTes1.addEventListener('click', () => jalankanAntrean(true));",
+    "  elBtnJeda.addEventListener('click', () => {",
+    "    if (!state.sedangJalan) return;",
+    "    state.dijeda = !state.dijeda;",
+    "    setStatus(state.dijeda ? 'DIJEDA' : 'BERJALAN');",
+    "    tambahLog(state.dijeda ? 'Eksekusi dijeda oleh operator.' : 'Eksekusi dilanjutkan.', 'warn');",
+    "  });",
+    "  elBtnStop.addEventListener('click', () => {",
+    "    state.harusStop = true;",
+    "    state.dijeda = false;",
+    "    window.__DNC_SIPD_STOP__ = true;",
+    "    tambahLog('Perintah STOP dikirim.', 'warn');",
+    "  });",
+    "  elBtnAudit.addEventListener('click', jalankanAuditLayarSipd);",
+    "",
+    "  window.__DNC_SIPD_PANEL__ = { panel, state, jalankanAuditLayarSipd };",
+    "  renderAntrean();",
+    "  setStatus('STANDBY');",
+    "  if (cfgAwal.targetDomain && !location.hostname.includes(cfgAwal.targetDomain)) {",
+    "    tambahLog('Info: Domain aktif (' + location.hostname + ') berbeda dari target (' + cfgAwal.targetDomain + ').', 'warn');",
+    "  }",
+    "  tambahLog('Panel siap (STANDBY). Klik Tes 1 Item atau Mulai Auto-Input saat halaman SIPD siap.', 'ok');",
+    "})();"
+  ];
 
-  if (cfg.targetDomain && !location.hostname.includes(cfg.targetDomain)) {
-    console.warn("[DNC-SIPD] Peringatan: Domain aktif (" + location.hostname + ") berbeda dari target (" + cfg.targetDomain + ").");
-  }
-
-  function isiInputReact(el, nilai) {
-    if (!el) return false;
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set
-      || Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set;
-    if (setter) setter.call(el, nilai);
-    else el.value = nilai;
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-    return true;
-  }
-
-  function sorotElemen(el) {
-    if (!el || !cfg.autoScroll) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    const prev = el.style.outline;
-    el.style.outline = "2px solid #2563EB";
-    setTimeout(() => { el.style.outline = prev; }, 600);
-  }
-
-  function cariInputDenganLabel(kataKunciList) {
-    const inputs = Array.from(document.querySelectorAll("input:not([type=hidden]), textarea, select"));
-    for (const kata of kataKunciList) {
-      const k = kata.toLowerCase();
-      const ketemu = inputs.find((el) => {
-        const attr = [el.name, el.id, el.placeholder, el.getAttribute("aria-label")].join(" ").toLowerCase();
-        return attr.includes(k);
-      });
-      if (ketemu) return ketemu;
-    }
-    return null;
-  }
-
-  function cariTombolDenganTeks(kataKunciList) {
-    const btns = Array.from(document.querySelectorAll("button, a.btn, input[type=submit]"));
-    for (const kata of kataKunciList) {
-      const k = kata.toLowerCase();
-      const ketemu = btns.find((b) => (b.textContent || b.value || "").toLowerCase().includes(k));
-      if (ketemu) return ketemu;
-    }
-    return null;
-  }
-
-  log("Memulai otomasi " + PAYLOAD.items.length + " item (" + cfg.metodeSipd.toUpperCase() + ")...");
-  const laporan = { sukses: 0, gagal: 0, dilewati: 0 };
-
-  for (let i = 0; i < PAYLOAD.items.length; i++) {
-    if (window.__DNC_SIPD_STOP__) {
-      log("Dihentikan manual oleh pengguna pada baris ke-" + (i + 1));
-      break;
-    }
-
-    const item = PAYLOAD.items[i];
-    log(\`[\${i + 1}/\${PAYLOAD.items.length}] \${item.kodeRekening} | \${item.uraian} | Vol: \${item.volume} \${item.satuan} | Rp \${item.jumlah.toLocaleString("id-ID")}\`);
-
-    try {
-      // 1. Buka form Tambah atau Edit sesuai metode SIPD
-      const tombolAksi = cfg.metodeSipd === "perubahan"
-        ? cariTombolDenganTeks(["ubah rincian", "edit", "tambah standar", "tambah rincian", "tambah"])
-        : cariTombolDenganTeks(["tambah standar", "tambah rincian", "tambah komponen", "tambah"]);
-
-      if (tombolAksi) {
-        sorotElemen(tombolAksi);
-        tombolAksi.click();
-        await jeda(cfg.delayMs);
-      }
-
-      // 2. Isi field standar SIPD RI (rekening, kelompok/keterangan, uraian, volume, harga, PPN)
-      const inpRek = cariInputDenganLabel(["rekening", "akun", "kode_akun"]);
-      const inpKet = cariInputDenganLabel(["keterangan", "kelompok", "subtitle"]);
-      const inpUraian = cariInputDenganLabel(["komponen", "uraian", "nama_standar", "spesifikasi"]);
-      const inpVol = cariInputDenganLabel(["volume", "vol_1", "koefisien"]);
-      const inpHarga = cariInputDenganLabel(["harga", "harga_satuan"]);
-
-      if (!inpUraian && !inpVol && cfg.stopOnError) {
-        throw new Error("Form input rincian SIPD tidak terdeteksi di layar aktif. Pastikan halaman Rincian Belanja sudah terbuka.");
-      }
-
-      if (inpRek) { sorotElemen(inpRek); isiInputReact(inpRek, item.kodeRekening); await jeda(300); }
-      if (inpKet) { sorotElemen(inpKet); isiInputReact(inpKet, item.keteranganSipd); await jeda(300); }
-      if (inpUraian) { sorotElemen(inpUraian); isiInputReact(inpUraian, item.uraian + (item.spesifikasi ? " - " + item.spesifikasi : "")); await jeda(300); }
-      if (inpVol) { sorotElemen(inpVol); isiInputReact(inpVol, String(item.volume)); await jeda(300); }
-      if (inpHarga) { sorotElemen(inpHarga); isiInputReact(inpHarga, String(item.harga)); await jeda(300); }
-
-      const tombolSimpan = cariTombolDenganTeks(["simpan", "save", "submit"]);
-      if (tombolSimpan) {
-        sorotElemen(tombolSimpan);
-        tombolSimpan.click();
-      }
-      laporan.sukses += 1;
-      await jeda(cfg.delayMs);
-    } catch (err) {
-      laporan.gagal += 1;
-      console.error("[DNC-SIPD] Gagal pada baris " + (i + 1) + ":", err.message);
-      if (cfg.stopOnError) {
-        console.warn("[DNC-SIPD] Eksekusi dijeda otomatis karena opsi Stop on Error aktif.");
-        break;
-      }
-    }
-  }
-
-  log("Selesai! Ringkasan:", laporan);
-  return laporan;
-})();`;
+  return bodyScript.join("\n");
 }
 
 function generateScriptSipd() {
@@ -1996,7 +2797,7 @@ function generateScriptSipd() {
   const statusBox = document.getElementById("dncStatusGenerator");
   statusBox.className = "dnc-kotak-status dnc-kotak-status-ok";
   statusBox.innerHTML = `
-    <strong>Script Siap Dieksekusi!</strong><br>
+    <strong>Panel Kontrol Bantu SIPD Siap (Mode Standby)!</strong><br>
     Metode: <strong>${metodeSipd === "perubahan" ? "Input Perubahan (RKA-P)" : "Input Baru (RKA Murni)"}</strong> •
     Item: <strong>${itemsTerpilih.length} baris</strong> •
     Total Pagu: <strong>${formatRupiah(totalPagu)}</strong>
@@ -2458,6 +3259,9 @@ function pasangEventListeners() {
   });
   document.getElementById("dncBtnKosongkanKeg").addEventListener("click", () => {
     document.querySelectorAll(".dnc-cek-kelompok").forEach((c) => { c.checked = false; });
+  });
+  document.getElementById("dncBtnRapikanKelompok")?.addEventListener("click", async (e) => {
+    await denganLoading(e.currentTarget, "Merapikan...", rapikanKelompokKegiatanAktif);
   });
   document.getElementById("dncBtnGenerateScript").addEventListener("click", generateScriptSipd);
   document.getElementById("dncBtnSalinScript").addEventListener("click", async () => {
